@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LoginScreen } from './components/LoginScreen';
+import { SidebarLayout } from './components/SidebarLayout';
+import { DashboardView } from './components/views/DashboardView';
+import { StudentsView } from './components/views/StudentsView';
+import { RegisterCaseView } from './components/views/RegisterCaseView';
+import { CaseListView } from './components/views/CaseListView';
+import { AnalyticsView } from './components/views/AnalyticsView';
+import { ReportsView } from './components/views/ReportsView';
+import { SettingsView } from './components/views/SettingsView';
+import { useDisciplineData } from './hooks/useDisciplineData';
+import type { NavSection } from './types/discipline';
+
+function AppShell() {
+  const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const {
+    user,
+    authReady,
+    authError,
+    authStatus,
+    sessionRole,
+    roleLoading,
+    roleError,
+    userProfile,
+    settings,
+    students,
+    cases,
+    dataLoading,
+    seeding,
+    isAdmin,
+    canManageRecords,
+    setupInitialPasscodes,
+    loginWithRole,
+    changeRole,
+    switchGoogleAccount,
+    logout,
+    loadSampleData,
+    importCsvStudents,
+    importExcelStudents,
+    addStudent,
+    updateStudent,
+    deleteStudent,
+    registerCase,
+    updateCaseStatus,
+    deleteCase,
+    saveSchoolSettings,
+  } = useDisciplineData();
+
+  useEffect(() => {
+    if (!sessionRole) return;
+    if (sessionRole === 'guru_biasa') {
+      if (activeSection !== 'daftar-kes' && activeSection !== 'senarai-rekod') {
+        setActiveSection('daftar-kes');
+      }
+    } else {
+      setActiveSection((prev) => prev || 'dashboard');
+    }
+  }, [sessionRole, activeSection]);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-[#0F2544] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-medium text-slate-600">
+            Menyediakan Sistem Pengurusan Disiplin...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !sessionRole) {
+    return (
+      <LoginScreen
+        user={user}
+        authStatus={authStatus}
+        loading={roleLoading}
+        error={roleError || authError}
+        onLoginWithRole={loginWithRole}
+        onSetupPasscodes={setupInitialPasscodes}
+        onSwitchGoogleAccount={switchGoogleAccount}
+      />
+    );
+  }
+
+  const resolvedSection: NavSection =
+    sessionRole === 'guru_biasa' &&
+    activeSection !== 'daftar-kes' &&
+    activeSection !== 'senarai-rekod'
+      ? 'daftar-kes'
+      : activeSection;
+
+  return (
+    <SidebarLayout
+      activeSection={resolvedSection}
+      onNavigate={setActiveSection}
+      settings={settings}
+      userName={userProfile?.displayName || user.displayName || 'Guru Disiplin'}
+      userEmail={userProfile?.email || user.email || ''}
+      userRole={sessionRole}
+      onChangeRole={changeRole}
+      onLogout={() => void logout()}
+    >
+      {resolvedSection === 'dashboard' && canManageRecords && (
+        <DashboardView
+          students={students}
+          cases={cases}
+          settings={settings}
+          dataLoading={dataLoading}
+          seeding={seeding}
+          onLoadSample={loadSampleData}
+          onNavigate={setActiveSection}
+        />
+      )}
+
+      {resolvedSection === 'murid' && canManageRecords && (
+        <StudentsView
+          students={students}
+          seeding={seeding}
+          onAddStudent={addStudent}
+          onUpdateStudent={updateStudent}
+          onDeleteStudent={deleteStudent}
+          onImportCsv={importCsvStudents}
+          onImportExcel={importExcelStudents}
+        />
+      )}
+
+      {resolvedSection === 'daftar-kes' && (
+        <RegisterCaseView
+          students={students}
+          cases={cases}
+          defaultReporter={
+            userProfile?.displayName || user.displayName || 'Guru Pelapor'
+          }
+          reporterEmail={userProfile?.email || user.email || ''}
+          onRegisterCase={registerCase}
+          onNavigate={setActiveSection}
+        />
+      )}
+
+      {resolvedSection === 'senarai-rekod' && (
+        <CaseListView
+          cases={cases}
+          students={students}
+          isAdmin={isAdmin}
+          canManage={canManageRecords}
+          onUpdateCaseStatus={updateCaseStatus}
+          onDeleteCase={deleteCase}
+          onNavigate={setActiveSection}
+        />
+      )}
+
+      {resolvedSection === 'analisis' && canManageRecords && (
+        <AnalyticsView students={students} cases={cases} />
+      )}
+
+      {resolvedSection === 'laporan' && canManageRecords && (
+        <ReportsView
+          students={students}
+          cases={cases}
+          settings={settings}
+        />
+      )}
+
+      {resolvedSection === 'tetapan' && canManageRecords && (
+        <SettingsView
+          settings={settings}
+          userProfile={userProfile}
+          studentCount={students.length}
+          seeding={seeding}
+          onSaveSettings={saveSchoolSettings}
+          onLoadSample={loadSampleData}
+        />
+      )}
+    </SidebarLayout>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppShell />
+    </ErrorBoundary>
+  );
+}
