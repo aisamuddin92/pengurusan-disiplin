@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -25,11 +26,13 @@ jobs:
       - name: Sediakan Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: 24
 
       - name: Pasang pakej
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Semak TypeScript
+        run: npm run lint
 
       - name: Bina aplikasi web (Vite)
         run: npm run build
