@@ -199,7 +199,7 @@ export function SettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
               {saving ? 'Menyimpan...' : 'Simpan Tetapan'}

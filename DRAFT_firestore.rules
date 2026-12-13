@@ -283,5 +283,33 @@ service cloud.firestore {
         );
       allow delete: if isValidId(caseId) && isVerified() && (isBootstrapAdmin() || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid));
     }
+
+    // --- Collection: roleConfigs (salted PBKDF2 passcode hashes for static hosting) ---
+    match /roleConfigs/{configId} {
+      function isValidRoleConfig(data) {
+        return data.keys().hasAll([
+            'ownerId', 'adminDisciplineHash', 'teacherHash', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId', 'adminDisciplineHash', 'teacherHash', 'createdAt', 'updatedAt'
+          ])
+          && data.ownerId == configId
+          && data.ownerId == request.auth.uid
+          && data.adminDisciplineHash is string && data.adminDisciplineHash.size() >= 32 && data.adminDisciplineHash.size() <= 200
+          && data.teacherHash is string && data.teacherHash.size() >= 32 && data.teacherHash.size() <= 200
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(configId) && isVerified() && request.auth.uid == configId;
+      allow list: if false;
+      allow create: if isValidId(configId)
+        && isVerified()
+        && request.auth.uid == configId
+        && isValidRoleConfig(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update, delete: if false;
+    }
   }
 }

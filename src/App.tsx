@@ -17,6 +17,7 @@ function AppShell() {
   const {
     user,
     authReady,
+    authLoading,
     authError,
     authStatus,
     sessionRole,
@@ -30,6 +31,7 @@ function AppShell() {
     seeding,
     isAdmin,
     canManageRecords,
+    loginWithGoogle,
     setupInitialPasscodes,
     loginWithRole,
     changeRole,
@@ -60,7 +62,7 @@ function AppShell() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="min-h-dvh bg-slate-50 flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="w-8 h-8 border-2 border-[#0F2544] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm font-medium text-slate-600">
@@ -76,8 +78,9 @@ function AppShell() {
       <LoginScreen
         user={user}
         authStatus={authStatus}
-        loading={roleLoading}
+        loading={roleLoading || authLoading}
         error={roleError || authError}
+        onLoginWithGoogle={loginWithGoogle}
         onLoginWithRole={loginWithRole}
         onSetupPasscodes={setupInitialPasscodes}
         onSwitchGoogleAccount={switchGoogleAccount}

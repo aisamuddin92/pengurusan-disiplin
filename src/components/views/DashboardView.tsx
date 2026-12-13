@@ -326,71 +326,123 @@ export function DashboardView({
             Tiada rekod kes disiplin terkini untuk dipaparkan.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4 whitespace-nowrap">No. Kes</th>
-                  <th className="py-3 px-4">Nama Murid</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Kelas</th>
-                  <th className="py-3 px-4">Kategori</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tahap</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tarikh</th>
-                  <th className="py-3 px-4 whitespace-nowrap text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {recentCases.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="py-3 px-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
-                      {item.caseNumber}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">
-                      {item.studentName}
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                      {item.className}
-                    </td>
-                    <td className="py-3 px-4 text-slate-700">
-                      {item.category}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold ${
+          <>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {recentCases.map((item) => (
+                <div key={item.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {item.studentName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {item.className} ·{' '}
+                        <span className="font-mono tabular-nums">{item.caseNumber}</span>
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold shrink-0 ${
+                        item.status === 'Selesai'
+                          ? 'text-emerald-700'
+                          : item.status === 'Baharu'
+                          ? 'text-red-700'
+                          : 'text-[#0F2544]'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1">
+                    <span>
+                      {item.category} ·{' '}
+                      <strong
+                        className={
                           item.severity === 'Berat'
                             ? 'text-red-700'
                             : item.severity === 'Sederhana'
                             ? 'text-amber-700'
-                            : 'text-slate-600'
-                        }`}
+                            : 'text-slate-700'
+                        }
                       >
                         {item.severity}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      </strong>
+                    </span>
+                    <span className="tabular-nums text-slate-500">
                       {formatDateMalay(item.incidentDate)}
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <span
-                        className={`text-xs font-medium ${
-                          item.status === 'Selesai'
-                            ? 'text-emerald-700'
-                            : item.status === 'Baharu'
-                            ? 'text-red-700'
-                            : 'text-[#0F2544]'
-                        }`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Laptop / Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4 whitespace-nowrap">No. Kes</th>
+                    <th className="py-3 px-4">Nama Murid</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kelas</th>
+                    <th className="py-3 px-4">Kategori</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Tahap</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Tarikh</th>
+                    <th className="py-3 px-4 whitespace-nowrap text-right">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {recentCases.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                        {item.caseNumber}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-900">
+                        {item.studentName}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                        {item.className}
+                      </td>
+                      <td className="py-3 px-4 text-slate-700">
+                        {item.category}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-xs font-semibold ${
+                            item.severity === 'Berat'
+                              ? 'text-red-700'
+                              : item.severity === 'Sederhana'
+                              ? 'text-amber-700'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          {item.severity}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                        {formatDateMalay(item.incidentDate)}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <span
+                          className={`text-xs font-medium ${
+                            item.status === 'Selesai'
+                              ? 'text-emerald-700'
+                              : item.status === 'Baharu'
+                              ? 'text-red-700'
+                              : 'text-[#0F2544]'
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

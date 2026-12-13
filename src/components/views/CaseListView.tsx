@@ -332,122 +332,220 @@ export function CaseListView({
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4 whitespace-nowrap">No. Rujukan</th>
-                  <th className="py-3 px-4">Murid & Kelas</th>
-                  <th className="py-3 px-4">Kategori</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tahap</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tarikh</th>
-                  <th className="py-3 px-4">Tindakan</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
-                  <th className="py-3 px-4 whitespace-nowrap text-right">Urus</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredCases.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
-                      {item.caseNumber}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900">{item.studentName}</div>
-                      <div className="text-xs text-slate-500">
-                        {item.studentCode} · {item.className}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-700">{item.category}</td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold ${
+          <>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredCases.map((item) => (
+                <div key={item.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {item.studentName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        <span className="font-mono tabular-nums">{item.caseNumber}</span> ·{' '}
+                        {item.className}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold shrink-0 ${
+                        item.status === 'Selesai'
+                          ? 'text-emerald-700'
+                          : item.status === 'Baharu'
+                          ? 'text-red-700'
+                          : 'text-[#0F2544]'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <span>
+                      {item.category} ·{' '}
+                      <strong
+                        className={
                           item.severity === 'Berat'
                             ? 'text-red-700'
                             : item.severity === 'Sederhana'
                             ? 'text-amber-700'
-                            : 'text-slate-600'
-                        }`}
+                            : 'text-slate-700'
+                        }
                       >
                         {item.severity}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      </strong>
+                    </span>
+                    <span className="tabular-nums text-slate-500">
                       {formatDateMalay(item.incidentDate)}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate">
-                      {item.actionTaken}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold ${
-                          item.status === 'Selesai'
-                            ? 'text-emerald-700'
-                            : item.status === 'Baharu'
-                            ? 'text-red-700'
-                            : 'text-[#0F2544]'
-                        }`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      {confirmDeleteId === item.id ? (
-                        <div className="inline-flex items-center gap-2">
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 line-clamp-2">{item.actionTaken}</p>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    {confirmDeleteId === item.id ? (
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleDelete(item)}
+                          className="px-3 py-1.5 bg-red-600 text-white text-xs font-medium rounded-lg hover:bg-red-700 cursor-pointer min-h-[36px]"
+                        >
+                          Padam
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-3 py-1.5 bg-slate-100 text-slate-700 text-xs rounded-lg hover:bg-slate-200 cursor-pointer min-h-[36px]"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openDetailModal(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F2544] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer min-h-[36px]"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {canManage ? 'Kemas Kini' : 'Lihat Rekod'}
+                        </button>
+                        {canManage && (
                           <button
                             type="button"
-                            disabled={saving}
-                            onClick={() => void handleDelete(item)}
-                            className="px-2.5 py-1 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 cursor-pointer"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                            aria-label={`Padam ${item.caseNumber}`}
                           >
-                            Padam
+                            <Trash2 className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded hover:bg-slate-200 cursor-pointer"
-                          >
-                            Batal
-                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Laptop / Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4 whitespace-nowrap">No. Rujukan</th>
+                    <th className="py-3 px-4">Murid & Kelas</th>
+                    <th className="py-3 px-4">Kategori</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Tahap</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Tarikh</th>
+                    <th className="py-3 px-4">Tindakan</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                    <th className="py-3 px-4 whitespace-nowrap text-right">Urus</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredCases.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                        {item.caseNumber}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">{item.studentName}</div>
+                        <div className="text-xs text-slate-500">
+                          {item.studentCode} · {item.className}
                         </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openDetailModal(item)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F2544] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                            aria-label={`Lihat butiran ${item.caseNumber}`}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">
-                              {canManage ? 'Kemas Kini' : 'Lihat Rekod'}
-                            </span>
-                          </button>
-                          {canManage && (
+                      </td>
+                      <td className="py-3 px-4 text-slate-700">{item.category}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-xs font-semibold ${
+                            item.severity === 'Berat'
+                              ? 'text-red-700'
+                              : item.severity === 'Sederhana'
+                              ? 'text-amber-700'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          {item.severity}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                        {formatDateMalay(item.incidentDate)}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate">
+                        {item.actionTaken}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-xs font-semibold ${
+                            item.status === 'Selesai'
+                              ? 'text-emerald-700'
+                              : item.status === 'Baharu'
+                              ? 'text-red-700'
+                              : 'text-[#0F2544]'
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {confirmDeleteId === item.id ? (
+                          <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteId(item.id)}
-                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                              aria-label={`Padam ${item.caseNumber}`}
+                              disabled={saving}
+                              onClick={() => void handleDelete(item)}
+                              className="px-2.5 py-1 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 cursor-pointer"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              Padam
                             </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded hover:bg-slate-200 cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openDetailModal(item)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F2544] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                              aria-label={`Lihat butiran ${item.caseNumber}`}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">
+                                {canManage ? 'Kemas Kini' : 'Lihat Rekod'}
+                              </span>
+                            </button>
+                            {canManage && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(item.id)}
+                                className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                                aria-label={`Padam ${item.caseNumber}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
       {/* Case Detail & Update Modal */}
       {selectedCase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden shadow-xl max-h-[90vh] flex flex-col">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden shadow-xl max-h-[90dvh] flex flex-col">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">

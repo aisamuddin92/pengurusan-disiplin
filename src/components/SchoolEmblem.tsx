@@ -21,7 +21,7 @@ export function SchoolEmblem({ className = 'w-10 h-10' }: SchoolEmblemProps) {
 
   return (
     <img
-      src="/assets/aistudio/Logo-SK-Sri-Pulai-Perdana-01_51d67197.jpg"
+      src={`${import.meta.env.BASE_URL}assets/aistudio/Logo-SK-Sri-Pulai-Perdana-01_51d67197.jpg`}
       alt="Logo Rasmi Sekolah Kebangsaan Sri Pulai Perdana"
       onError={() => setImgError(true)}
       className={`${className} rounded-lg object-contain p-0.5 bg-white border border-slate-200 shrink-0`}

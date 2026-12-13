@@ -29,75 +29,85 @@ export function MonthlyCasesChart({ data }: { data: MonthlyDatum[] }) {
   const yTicks = [0, Math.ceil(maxCount / 2), maxCount];
 
   return (
-    <div className="relative">
-      <div className="h-64 flex items-end gap-2 sm:gap-4 pt-8 pb-2 px-2">
-        {/* Y-axis scale */}
-        <div className="h-full flex flex-col justify-between text-[11px] font-mono tabular-nums text-slate-400 pr-2 border-r border-slate-200 select-none">
-          {[...yTicks].reverse().map((tick, i) => (
-            <span key={i}>{tick}</span>
-          ))}
-        </div>
-
-        {/* Bars */}
-        <div className="flex-1 h-full flex items-end justify-around gap-2 sm:gap-3 relative">
-          {/* Subtle gridlines */}
-          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-            <div className="border-t border-slate-100 w-full" />
-            <div className="border-t border-slate-100 w-full" />
-            <div className="border-t border-slate-200 w-full" />
+    <div className="relative overflow-x-auto">
+      <div className="min-w-[300px]">
+        <div className="h-64 flex items-end gap-2 sm:gap-4 pt-10 pb-2 px-2">
+          {/* Y-axis scale */}
+          <div className="h-full flex flex-col justify-between text-[11px] font-mono tabular-nums text-slate-400 pr-2 border-r border-slate-200 select-none">
+            {[...yTicks].reverse().map((tick, i) => (
+              <span key={i}>{tick}</span>
+            ))}
           </div>
 
-          {data.map((item, idx) => {
-            const heightPct = maxCount > 0 ? Math.max((item.count / maxCount) * 100, item.count > 0 ? 8 : 0) : 0;
-            const isHovered = hoveredIdx === idx;
-            return (
+          {/* Bars */}
+          <div className="flex-1 h-full flex items-end justify-around gap-2 sm:gap-3 relative">
+            {/* Subtle gridlines */}
+            <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+              <div className="border-t border-slate-100 w-full" />
+              <div className="border-t border-slate-100 w-full" />
+              <div className="border-t border-slate-200 w-full" />
+            </div>
+
+            {data.map((item, idx) => {
+              const heightPct = maxCount > 0 ? Math.max((item.count / maxCount) * 100, item.count > 0 ? 8 : 0) : 0;
+              const isHovered = hoveredIdx === idx;
+              const tooltipAlign =
+                idx === 0
+                  ? 'left-0'
+                  : idx === data.length - 1
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2';
+              return (
+                <div
+                  key={item.month}
+                  className="relative flex-1 max-w-[64px] h-full flex flex-col justify-end items-center group z-10"
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  onClick={() => setHoveredIdx(isHovered ? null : idx)}
+                >
+                  {isHovered && (
+                    <div
+                      className={`absolute -top-11 ${tooltipAlign} bg-[#0F2544] text-white text-xs rounded-md px-2.5 py-1.5 whitespace-nowrap shadow-sm z-20 pointer-events-none`}
+                    >
+                      <div className="font-semibold tabular-nums">{item.count} kes</div>
+                      <div className="text-[10px] text-slate-300 tabular-nums">
+                        Berat: {item.berat} · Sederhana: {item.sederhana}
+                      </div>
+                    </div>
+                  )}
+
+                  <span className="text-[11px] font-mono tabular-nums font-medium text-slate-600 mb-1">
+                    {item.count}
+                  </span>
+                  <div className="w-full max-w-[36px] h-[calc(100%-20px)] flex items-end">
+                    <div
+                      className={`w-full rounded-t-md transition-colors duration-150 cursor-pointer ${
+                        isHovered ? 'bg-[#1E3A8A]' : 'bg-[#0F2544]'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                      role="img"
+                      aria-label={`${formatMonthMalay(item.month)}: ${item.count} kes`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* X-axis month labels */}
+        <div className="flex items-center gap-2 sm:gap-4 px-2 pt-2 border-t border-slate-200">
+          <div className="w-7 shrink-0" />
+          <div className="flex-1 flex justify-around gap-2 sm:gap-3">
+            {data.map((item) => (
               <div
                 key={item.month}
-                className="relative flex-1 max-w-[64px] h-full flex flex-col justify-end items-center group z-10"
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => setHoveredIdx(isHovered ? null : idx)}
+                className="flex-1 max-w-[64px] text-center text-[11px] font-medium text-slate-600 truncate"
               >
-                {isHovered && (
-                  <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-[#0F2544] text-white text-xs rounded-md px-2.5 py-1.5 whitespace-nowrap shadow-sm z-20 pointer-events-none">
-                    <div className="font-semibold tabular-nums">{item.count} kes</div>
-                    <div className="text-[10px] text-slate-300 tabular-nums">
-                      Berat: {item.berat} · Sederhana: {item.sederhana}
-                    </div>
-                  </div>
-                )}
-
-                <span className="text-[11px] font-mono tabular-nums font-medium text-slate-600 mb-1">
-                  {item.count}
-                </span>
-                <div className="w-full max-w-[36px] h-[calc(100%-20px)] flex items-end">
-                  <div
-                    className={`w-full rounded-t-md transition-colors duration-150 cursor-pointer ${
-                      isHovered ? 'bg-[#1E3A8A]' : 'bg-[#0F2544]'
-                    }`}
-                    style={{ height: `${heightPct}%` }}
-                    role="img"
-                    aria-label={`${formatMonthMalay(item.month)}: ${item.count} kes`}
-                  />
-                </div>
+                {formatMonthMalay(item.month)}
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* X-axis month labels */}
-      <div className="flex items-center gap-2 sm:gap-4 px-2 pt-2 border-t border-slate-200">
-        <div className="w-7 shrink-0" />
-        <div className="flex-1 flex justify-around gap-2 sm:gap-3">
-          {data.map((item) => (
-            <div
-              key={item.month}
-              className="flex-1 max-w-[64px] text-center text-[11px] font-medium text-slate-600 truncate"
-            >
-              {formatMonthMalay(item.month)}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </div>

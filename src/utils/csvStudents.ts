@@ -1,7 +1,7 @@
 import { BLUEPRINT_LIMITS, type FormLevel, type Gender } from '../types/discipline';
 
 export const SCHOOL_CSV_ASSET_PATH =
-  '/assets/aistudio/SENARAI_NAMA_MURID_TERKINI_UPDATED_6_APRIL_2026_699691ce.csv';
+  `${import.meta.env.BASE_URL}assets/aistudio/SENARAI_NAMA_MURID_TERKINI_UPDATED_6_APRIL_2026_699691ce.csv`;
 
 export interface ParsedCsvStudent {
   studentCode: string;

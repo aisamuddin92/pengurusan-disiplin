@@ -21,6 +21,7 @@ interface LoginScreenProps {
   authStatus: RoleAuthStatus | null;
   loading: boolean;
   error: string | null;
+  onLoginWithGoogle: () => Promise<void>;
   onLoginWithRole: (role: AppRole, passcode: string) => Promise<void>;
   onSetupPasscodes: (
     adminDisciplinePasscode: string,
@@ -59,6 +60,7 @@ export function LoginScreen({
   authStatus,
   loading,
   error,
+  onLoginWithGoogle,
   onLoginWithRole,
   onSetupPasscodes,
   onSwitchGoogleAccount,
@@ -82,7 +84,7 @@ export function LoginScreen({
     setSelectedRole(roleId);
     setPasscode('');
     setLocalError(null);
-    if (authStatus && !authStatus.setupRequired) {
+    if (authStatus && !authStatus.setupRequired && !authStatus.needsGoogleFirst) {
       setTimeout(() => passcodeInputRef.current?.focus(), 0);
     }
   };
@@ -120,36 +122,37 @@ export function LoginScreen({
   };
 
   const displayError = localError || error;
-  const needsInitialSetup = authStatus?.setupRequired === true;
+  const needsGoogleFirst = authStatus?.mode === 'static' && !user;
+  const needsInitialSetup = !needsGoogleFirst && authStatus?.setupRequired === true;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
+    <div className="min-h-dvh bg-slate-50 flex flex-col justify-between">
       <header className="bg-[#0F2544] text-white border-b border-slate-800">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <SchoolEmblem className="w-9 h-9" />
-            <span className="font-semibold text-base tracking-tight truncate">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <SchoolEmblem className="w-8 h-8 sm:w-9 sm:h-9" />
+            <span className="font-semibold text-sm sm:text-base tracking-tight truncate">
               Portal Pengurusan Disiplin · SK Sri Pulai Perdana
             </span>
           </div>
-          <span className="text-xs text-slate-300 whitespace-nowrap shrink-0">
+          <span className="text-[11px] sm:text-xs text-slate-300 whitespace-nowrap shrink-0">
             Sesi Akademik 2027
           </span>
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-6">
         <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           {/* Left Column: Role Selection + Password Login / First-Run Activation */}
-          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between">
+          <div className="lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide mb-2">
+              <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide mb-1.5">
                 Unit Hal Ehwal Murid · Kawalan Akses Berperanan
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-2 [text-wrap:balance]">
+              <h1 className="text-xl sm:text-3xl font-bold text-slate-900 leading-tight mb-2 [text-wrap:balance]">
                 Log Masuk Khas E-DISIPLIN
               </h1>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-5 sm:mb-6">
                 Klik peranan anda sama ada <strong>Guru Disiplin / Admin</strong> atau{' '}
                 <strong>Guru Biasa</strong>, kemudian masukkan kata laluan yang ditetapkan.
               </p>
@@ -164,7 +167,7 @@ export function LoginScreen({
               )}
 
               {displayError && (
-                <div className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
                   {displayError}
                 </div>
               )}
@@ -183,7 +186,7 @@ export function LoginScreen({
                         key={role.id}
                         type="button"
                         onClick={() => handleSelectRole(role.id)}
-                        className={`text-left p-4 rounded-lg border transition-colors cursor-pointer ${
+                        className={`text-left p-3.5 sm:p-4 rounded-lg border transition-colors cursor-pointer min-h-[68px] ${
                           isSelected
                             ? 'border-[#0F2544] bg-[#0F2544]/5 ring-2 ring-[#0F2544]'
                             : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
@@ -215,20 +218,35 @@ export function LoginScreen({
                     );
                   })}
                 </div>
-                <p className="text-xs text-slate-600 mt-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                <p className="text-xs text-slate-600 mt-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">
                   <strong>Skop Akses ({selectedMeta.title}):</strong>{' '}
                   {selectedMeta.accessSummary}
                 </p>
               </div>
 
-              {needsInitialSetup ? (
+              {needsGoogleFirst ? (
+                <div className="space-y-4 pt-4 border-t border-slate-200">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Untuk membuka akses pangkalan data awan sekolah, sila sahkan identiti Akaun Google anda terlebih dahulu.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void onLoginWithGoogle()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[46px]"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    {loading ? 'Menghubungkan Akaun...' : '2. Sahkan Akaun Google'}
+                  </button>
+                </div>
+              ) : needsInitialSetup ? (
                 <form
                   onSubmit={(e) => void handleSetupSubmit(e)}
                   className="space-y-4 pt-4 border-t border-slate-200"
                 >
                   <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
                     <div className="flex items-center gap-2 text-xs font-bold text-[#0F2544]">
-                      <KeyRound className="w-4 h-4" />
+                      <KeyRound className="w-4 h-4 shrink-0" />
                       <span>2. Pengaktifan Kata Laluan Kali Pertama (Sekali Sahaja)</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -278,12 +296,12 @@ export function LoginScreen({
                     </div>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer min-h-[36px]">
                     <input
                       type="checkbox"
                       checked={showSetupPass}
                       onChange={(e) => setShowSetupPass(e.target.checked)}
-                      className="rounded border-slate-300"
+                      className="rounded border-slate-300 w-4 h-4"
                     />
                     Papar kata laluan
                   </label>
@@ -292,7 +310,7 @@ export function LoginScreen({
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[44px]"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[46px]"
                     >
                       <KeyRound className="w-4 h-4" />
                       {loading ? 'Menyimpan...' : 'Aktifkan Kata Laluan & Teruskan'}
@@ -322,12 +340,12 @@ export function LoginScreen({
                         value={passcode}
                         onChange={(e) => setPasscode(e.target.value)}
                         placeholder={`Masukkan kata laluan ${selectedMeta.title}`}
-                        className="w-full pl-9 pr-11 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[44px]"
+                        className="w-full pl-9 pr-12 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[46px]"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPasscode((prev) => !prev)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-700 cursor-pointer"
                         aria-label={
                           showPasscode ? 'Sembunyikan kata laluan' : 'Papar kata laluan'
                         }
@@ -343,7 +361,7 @@ export function LoginScreen({
 
                   {user ? (
                     <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="text-slate-700 min-w-0">
+                      <div className="text-slate-700 min-w-0 break-words">
                         Akaun Google Aktif:{' '}
                         <span className="font-semibold text-slate-900">
                           {user.displayName || user.email}
@@ -353,13 +371,13 @@ export function LoginScreen({
                       <button
                         type="button"
                         onClick={() => void onSwitchGoogleAccount()}
-                        className="text-xs font-semibold text-[#0F2544] hover:underline cursor-pointer shrink-0"
+                        className="text-xs font-semibold text-[#0F2544] hover:underline cursor-pointer shrink-0 py-1"
                       >
                         Tukar Akaun Google
                       </button>
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 leading-relaxed">
                       Pengesahan identiti Akaun Google akan diminta secara automatik apabila anda menekan butang log masuk.
                     </p>
                   )}
@@ -368,7 +386,7 @@ export function LoginScreen({
                     <button
                       type="submit"
                       disabled={loading || authStatus === null}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[46px]"
                     >
                       <LogIn className="w-4 h-4" />
                       {loading
@@ -382,10 +400,10 @@ export function LoginScreen({
           </div>
 
           {/* Right Column: School & RBAC Information */}
-          <div className="lg:col-span-5 bg-[#0F2544] text-white p-6 sm:p-10 flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-[#0F2544] text-white p-5 sm:p-8 lg:p-10 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-3 mb-6">
-                <SchoolEmblem className="w-12 h-12" />
+              <div className="flex items-center gap-3 mb-5 sm:mb-6">
+                <SchoolEmblem className="w-11 h-11 sm:w-12 sm:h-12" />
                 <div>
                   <p className="text-xs text-slate-300">Sekolah Kebangsaan</p>
                   <p className="text-base font-semibold">SK Sri Pulai Perdana</p>
@@ -395,7 +413,7 @@ export function LoginScreen({
               <div className="space-y-4 text-sm text-slate-200 leading-relaxed">
                 <div className="p-4 bg-white/10 rounded-lg space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-white">
-                    <ClipboardList className="w-4 h-4" />
+                    <ClipboardList className="w-4 h-4 shrink-0" />
                     <span>Tahap Kebenaran Sistem</span>
                   </div>
                   <div className="space-y-2 text-xs text-slate-200">
@@ -412,7 +430,7 @@ export function LoginScreen({
               </div>
             </div>
 
-            <div className="pt-6 mt-8 border-t border-slate-700 flex items-center gap-2.5 text-xs text-slate-300">
+            <div className="pt-5 mt-6 sm:mt-8 border-t border-slate-700 flex items-center gap-2.5 text-xs text-slate-300">
               <ShieldCheck className="w-4 h-4 text-slate-200 shrink-0" />
               <span>Pengesahan Pelayan &amp; Pengasingan Akses Berperanan</span>
             </div>
@@ -420,10 +438,10 @@ export function LoginScreen({
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4 px-6">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-3.5 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1.5 text-xs text-slate-500 text-center sm:text-left">
           <span>Dashboard Pengurusan Disiplin Murid Sekolah</span>
-          <span>SK Sri Pulai Perdana · Bahasa Melayu</span>
+          <span>SK Sri Pulai Perdana · Mesra Komputer &amp; Telefon</span>
         </div>
       </footer>
     </div>

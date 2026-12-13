@@ -31,6 +31,7 @@ import {
   type ParsedCsvStudent,
 } from '../utils/csvStudents';
 import type { ExcelImportRow } from '../utils/excelStudents';
+import { hashPasscodeClient, verifyPasscodeClient } from '../utils/roleCrypto';
 import {
   BLUEPRINT_LIMITS,
   generateCaseNumber,
@@ -50,6 +51,8 @@ import {
 export interface RoleAuthStatus {
   setupRequired: boolean;
   envConfigured: boolean;
+  mode: 'server' | 'static';
+  needsGoogleFirst?: boolean;
 }
 
 export interface CreateStudentInput {
@@ -120,17 +123,57 @@ export function useDisciplineData() {
   const [dataLoading, setDataLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
 
-  const refreshAuthStatus = useCallback(async () => {
+  const [staticAttempts, setStaticAttempts] = useState<{
+    count: number;
+    resetAt: number;
+  }>({ count: 0, resetAt: 0 });
+
+  const refreshAuthStatus = useCallback(async (currentUser?: User | null) => {
+    const activeUser = currentUser === undefined ? auth.currentUser : currentUser;
     try {
-      const res = await fetch('/api/auth/status');
-      if (res.ok) {
-        const data = (await res.json()) as RoleAuthStatus;
-        setAuthStatus(data);
-      } else {
-        setAuthStatus({ setupRequired: false, envConfigured: false });
+      const res = await fetch(`${import.meta.env.BASE_URL}api/auth/status`.replace(/\/{2,}/g, '/'));
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as {
+          setupRequired: boolean;
+          envConfigured: boolean;
+        };
+        setAuthStatus({
+          setupRequired: Boolean(data.setupRequired),
+          envConfigured: Boolean(data.envConfigured),
+          mode: 'server',
+        });
+        return;
       }
     } catch {
-      setAuthStatus({ setupRequired: false, envConfigured: false });
+      // Static hosting without Express backend (e.g. GitHub Pages)
+    }
+
+    if (!activeUser) {
+      setAuthStatus({
+        setupRequired: false,
+        envConfigured: false,
+        mode: 'static',
+        needsGoogleFirst: true,
+      });
+      return;
+    }
+
+    try {
+      const cfgSnap = await getDoc(doc(db, 'roleConfigs', activeUser.uid));
+      setAuthStatus({
+        setupRequired: !cfgSnap.exists(),
+        envConfigured: false,
+        mode: 'static',
+        needsGoogleFirst: false,
+      });
+    } catch {
+      setAuthStatus({
+        setupRequired: true,
+        envConfigured: false,
+        mode: 'static',
+        needsGoogleFirst: false,
+      });
     }
   }, []);
 
@@ -143,6 +186,7 @@ export function useDisciplineData() {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
+      void refreshAuthStatus(firebaseUser);
       if (!firebaseUser) {
         setSessionRole(null);
         setRoleToken(null);
@@ -154,7 +198,7 @@ export function useDisciplineData() {
       }
     });
     return unsubscribe;
-  }, []);
+  }, [refreshAuthStatus]);
 
   // Bootstrap user profile and school settings once authenticated & role verified
   useEffect(() => {
@@ -345,26 +389,60 @@ export function useDisciplineData() {
     };
   }, [authReady, user, sessionRole]);
 
+  const formatAuthError = useCallback((error: unknown): string | null => {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('popup-closed-by-user')) return null;
+    if (msg.includes('unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return `Domain "${host}" belum dibenarkan di Firebase Authentication. Sila tambah domain ini di Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    }
+    if (msg.includes('popup-blocked')) {
+      return 'Tetingkap log masuk Google disekat oleh pelayar telefon/komputer anda. Sila benarkan popup untuk laman web ini.';
+    }
+    return msg || 'Pengesahan akaun Google gagal. Sila cuba semula.';
+  }, []);
+
   const loginWithGoogle = useCallback(async () => {
     setAuthLoading(true);
     setAuthError(null);
+    setRoleError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      await refreshAuthStatus(cred.user);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Gagal log masuk dengan Google.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError('Log masuk dibatalkan atau disekat oleh pelayar. Sila cuba semula.');
-      }
+      const friendly = formatAuthError(error);
+      if (friendly) setAuthError(friendly);
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [formatAuthError, refreshAuthStatus]);
 
   const setupInitialPasscodes = useCallback(
     async (adminDisciplinePasscode: string, teacherPasscode: string) => {
       setRoleLoading(true);
       setRoleError(null);
       try {
+        if (authStatus?.mode === 'static') {
+          let currentUser = auth.currentUser;
+          if (!currentUser) {
+            const cred = await signInWithPopup(auth, googleProvider);
+            currentUser = cred.user;
+          }
+          const [adminHash, teacherHash] = await Promise.all([
+            hashPasscodeClient(adminDisciplinePasscode),
+            hashPasscodeClient(teacherPasscode),
+          ]);
+          await setDoc(doc(db, 'roleConfigs', currentUser.uid), {
+            ownerId: currentUser.uid,
+            adminDisciplineHash: adminHash,
+            teacherHash,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          await refreshAuthStatus(currentUser);
+          return;
+        }
+
         const res = await fetch('/api/auth/setup-passcodes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -376,57 +454,96 @@ export function useDisciplineData() {
         }
         await refreshAuthStatus();
       } catch (error) {
-        const msg =
-          error instanceof Error
-            ? error.message
-            : 'Gagal menyimpan tetapan kata laluan awal.';
+        const msg = formatAuthError(error) || 'Gagal menyimpan tetapan kata laluan awal.';
         setRoleError(msg);
-        throw error;
+        throw new Error(msg);
       } finally {
         setRoleLoading(false);
       }
     },
-    [refreshAuthStatus]
+    [authStatus?.mode, formatAuthError, refreshAuthStatus]
   );
 
-  const loginWithRole = useCallback(async (selectedRole: AppRole, passcode: string) => {
-    setRoleLoading(true);
-    setRoleError(null);
-    setAuthError(null);
-    try {
-      let currentUser = auth.currentUser;
-      if (!currentUser) {
-        const cred = await signInWithPopup(auth, googleProvider);
-        currentUser = cred.user;
+  const loginWithRole = useCallback(
+    async (selectedRole: AppRole, passcode: string) => {
+      setRoleLoading(true);
+      setRoleError(null);
+      setAuthError(null);
+      try {
+        let currentUser = auth.currentUser;
+        if (!currentUser) {
+          const cred = await signInWithPopup(auth, googleProvider);
+          currentUser = cred.user;
+        }
+
+        if (authStatus?.mode === 'static') {
+          const now = Date.now();
+          if (staticAttempts.count >= 12 && now < staticAttempts.resetAt) {
+            throw new Error(
+              'Terlalu banyak percubaan kata laluan gagal. Sila tunggu beberapa minit.'
+            );
+          }
+
+          const cfgSnap = await getDoc(doc(db, 'roleConfigs', currentUser.uid));
+          if (!cfgSnap.exists()) {
+            await refreshAuthStatus(currentUser);
+            throw new Error(
+              'Sila lengkapkan pengaktifan awal kata laluan peranan terlebih dahulu.'
+            );
+          }
+          const cfg = cfgSnap.data() as {
+            adminDisciplineHash?: string;
+            teacherHash?: string;
+          };
+          const targetHash =
+            selectedRole === 'guru_biasa' ? cfg.teacherHash : cfg.adminDisciplineHash;
+          const isMatch = targetHash
+            ? await verifyPasscodeClient(passcode.trim(), targetHash)
+            : false;
+
+          if (!isMatch) {
+            setStaticAttempts((prev) =>
+              now > prev.resetAt
+                ? { count: 1, resetAt: now + 5 * 60 * 1000 }
+                : { count: prev.count + 1, resetAt: prev.resetAt }
+            );
+            throw new Error('Kata laluan tidak tepat bagi peranan yang dipilih.');
+          }
+
+          setStaticAttempts({ count: 0, resetAt: 0 });
+          setRoleToken(`static:${currentUser.uid}:${selectedRole}`);
+          setSessionRole(selectedRole);
+          return;
+        }
+
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/auth/login-role', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ role: selectedRole, passcode }),
+        });
+        const data = (await res.json()) as {
+          roleToken?: string;
+          user?: { role: AppRole };
+          error?: string;
+        };
+        if (!res.ok || !data.roleToken || !data.user?.role) {
+          throw new Error(data.error || 'Kata laluan tidak tepat bagi peranan yang dipilih.');
+        }
+        setRoleToken(data.roleToken);
+        setSessionRole(data.user.role);
+      } catch (error) {
+        const friendly = formatAuthError(error);
+        if (friendly) setRoleError(friendly);
+      } finally {
+        setRoleLoading(false);
       }
-      const idToken = await currentUser.getIdToken();
-      const res = await fetch('/api/auth/login-role', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ role: selectedRole, passcode }),
-      });
-      const data = (await res.json()) as {
-        roleToken?: string;
-        user?: { role: AppRole };
-        error?: string;
-      };
-      if (!res.ok || !data.roleToken || !data.user?.role) {
-        throw new Error(data.error || 'Kata laluan tidak tepat bagi peranan yang dipilih.');
-      }
-      setRoleToken(data.roleToken);
-      setSessionRole(data.user.role);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Pengesahan log masuk gagal.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setRoleError(msg);
-      }
-    } finally {
-      setRoleLoading(false);
-    }
-  }, []);
+    },
+    [authStatus?.mode, formatAuthError, refreshAuthStatus, staticAttempts]
+  );
 
   const changeRole = useCallback(() => {
     setSessionRole(null);
