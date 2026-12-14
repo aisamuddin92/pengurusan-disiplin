@@ -41,7 +41,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'disciplineCases',
     operation: 'create',
     expected: 'PERMISSION_DENIED',
-    rationale: 'exists(/databases/$(database)/documents/students/$(incoming().studentDocId)) rejects missing student reference.',
+    rationale: 'existsAfter(/databases/$(database)/documents/students/$(incoming().studentDocId)) rejects missing student reference.',
   },
   {
     id: 'DD-05',
@@ -49,7 +49,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'disciplineCases',
     operation: 'create',
     expected: 'PERMISSION_DENIED',
-    rationale: 'get(...).data.schoolId == request.resource.data.schoolId blocks linking a student from another school.',
+    rationale: 'getAfter(...).data.schoolId == request.resource.data.schoolId blocks linking a student from another school.',
   },
   {
     id: 'DD-06',

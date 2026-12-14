@@ -36,6 +36,7 @@ import {
 interface StudentsViewProps {
   students: StudentRecord[];
   seeding: boolean;
+  canManage?: boolean;
   onAddStudent: (input: CreateStudentInput) => Promise<void>;
   onUpdateStudent: (id: string, input: CreateStudentInput) => Promise<void>;
   onDeleteStudent: (id: string) => Promise<void>;
@@ -60,6 +61,7 @@ const PAGE_SIZE = 25;
 export function StudentsView({
   students,
   seeding,
+  canManage = true,
   onAddStudent,
   onUpdateStudent,
   onDeleteStudent,
@@ -309,15 +311,17 @@ export function StudentsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
-          <button
-            type="button"
-            disabled={seeding || excelImporting}
-            onClick={openExcelImportModal}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-white border border-[#0F2544] text-[#0F2544] hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            IMPORT DATA EXCEL (.xlsx)
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              disabled={seeding || excelImporting}
+              onClick={openExcelImportModal}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-white border border-[#0F2544] text-[#0F2544] hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              IMPORT DATA EXCEL (.xlsx)
+            </button>
+          )}
           <button
             type="button"
             onClick={openAddModal}
@@ -368,7 +372,7 @@ export function StudentsView({
               setPage(1);
             }}
             placeholder="Cari nama murid, ID murid, tahun, atau kelas..."
-            className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544]"
+            className="w-full pl-9 pr-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544]"
           />
         </div>
 
@@ -442,23 +446,27 @@ export function StudentsView({
               Laraskan carian anda, import fail Excel (.xlsx), atau tambah rekod murid baharu.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={openExcelImportModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                Import Data Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                disabled={seeding}
-                onClick={() => void handleSyncSchoolCsv()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                {seeding ? 'Mengimport...' : 'Muatkan Senarai CSV'}
-              </button>
+              {canManage && (
+                <>
+                  <button
+                    type="button"
+                    onClick={openExcelImportModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Import Data Excel (.xlsx)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={seeding}
+                    onClick={() => void handleSyncSchoolCsv()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {seeding ? 'Mengimport...' : 'Muatkan Senarai CSV'}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={openAddModal}
@@ -511,45 +519,46 @@ export function StudentsView({
                         </span>
                       </div>
 
-                      {confirmDeleteId === student.id ? (
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => void handleConfirmDelete(student.id)}
-                            className="px-3 py-1.5 bg-red-600 text-white text-xs font-medium rounded-lg hover:bg-red-700 cursor-pointer min-h-[36px]"
-                          >
-                            Padam
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-3 py-1.5 bg-slate-100 text-slate-700 text-xs rounded-lg hover:bg-slate-200 cursor-pointer min-h-[36px]"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(student)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F2544] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer min-h-[36px]"
-                            aria-label={`Sunting ${student.fullName}`}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(student.id)}
-                            className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
-                            aria-label={`Padam ${student.fullName}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      )}
+                      {canManage &&
+                        (confirmDeleteId === student.id ? (
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => void handleConfirmDelete(student.id)}
+                              className="px-3 py-1.5 bg-red-600 text-white text-xs font-medium rounded-lg hover:bg-red-700 cursor-pointer min-h-[36px]"
+                            >
+                              Padam
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-3 py-1.5 bg-slate-100 text-slate-700 text-xs rounded-lg hover:bg-slate-200 cursor-pointer min-h-[36px]"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(student)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F2544] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer min-h-[36px]"
+                              aria-label={`Sunting ${student.fullName}`}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(student.id)}
+                              className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                              aria-label={`Padam ${student.fullName}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
                     </div>
                   </div>
                 );
@@ -569,7 +578,9 @@ export function StudentsView({
                     <th className="py-3 px-4 whitespace-nowrap">Jantina</th>
                     <th className="py-3 px-4 whitespace-nowrap text-right">Demerit</th>
                     <th className="py-3 px-4 whitespace-nowrap">Status</th>
-                    <th className="py-3 px-4 whitespace-nowrap text-right">Tindakan</th>
+                    {canManage && (
+                      <th className="py-3 px-4 whitespace-nowrap text-right">Tindakan</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -611,46 +622,48 @@ export function StudentsView({
                             {student.status}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
-                          {confirmDeleteId === student.id ? (
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => void handleConfirmDelete(student.id)}
-                                className="px-2.5 py-1 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 cursor-pointer"
-                              >
-                                Sahkan Padam
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded hover:bg-slate-200 cursor-pointer"
-                              >
-                                Batal
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(student)}
-                                className="p-1.5 text-slate-500 hover:text-[#0F2544] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                                aria-label={`Sunting ${student.fullName}`}
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(student.id)}
-                                className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                                aria-label={`Padam ${student.fullName}`}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
-                        </td>
+                        {canManage && (
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            {confirmDeleteId === student.id ? (
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => void handleConfirmDelete(student.id)}
+                                  className="px-2.5 py-1 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 cursor-pointer"
+                                >
+                                  Sahkan Padam
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded hover:bg-slate-200 cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(student)}
+                                  className="p-1.5 text-slate-500 hover:text-[#0F2544] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                                  aria-label={`Sunting ${student.fullName}`}
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(student.id)}
+                                  className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                                  aria-label={`Padam ${student.fullName}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

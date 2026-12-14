@@ -243,7 +243,7 @@ service cloud.firestore {
         && isSignedIn()
         && isValidStudent(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
-        && isSameSchoolDisciplineStaff(request.resource.data.schoolId)
+        && isSameSchoolStaff(request.resource.data.schoolId)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isValidId(studentId)
@@ -362,8 +362,8 @@ service cloud.firestore {
         && isSameSchoolStaff(request.resource.data.schoolId)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/students/$(request.resource.data.studentDocId))
-        && get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.schoolId == request.resource.data.schoolId;
+        && existsAfter(/databases/$(database)/documents/students/$(request.resource.data.studentDocId))
+        && getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.schoolId == request.resource.data.schoolId;
       allow update: if isValidId(caseId)
         && isSignedIn()
         && isValidDisciplineCase(request.resource.data)

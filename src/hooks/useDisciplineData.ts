@@ -67,9 +67,19 @@ export interface CreateStudentInput {
   status: StudentStatus;
 }
 
+export interface NewStudentForCaseInput {
+  studentCode?: string;
+  fullName: string;
+  className: string;
+  formLevel: FormLevel;
+  gender: Gender;
+  guardianName?: string;
+}
+
 export interface CreateCaseInput {
   caseNumber?: string;
-  studentDocId: string;
+  studentDocId?: string;
+  newStudent?: NewStudentForCaseInput;
   category: CaseCategory;
   severity: CaseSeverity;
   incidentDate: string;
@@ -79,6 +89,56 @@ export interface CreateCaseInput {
   demeritAdded: number;
   reportedBy: string;
   status: CaseStatus;
+}
+
+export interface RegisterCaseResult {
+  caseNumber: string;
+  studentName: string;
+  className: string;
+  autoCreatedStudent: boolean;
+}
+
+const SESSION_STORAGE_KEY = 'edisiplin_session_v1';
+
+interface SavedSessionMeta {
+  uid: string;
+  role: AppRole;
+  roleToken: string;
+  savedAt: number;
+}
+
+function readSavedSessionMeta(): SavedSessionMeta | null {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedSessionMeta>;
+    if (
+      typeof parsed.uid === 'string' &&
+      (parsed.role === 'pentadbir' ||
+        parsed.role === 'guru_disiplin' ||
+        parsed.role === 'guru_biasa') &&
+      typeof parsed.roleToken === 'string' &&
+      typeof parsed.savedAt === 'number' &&
+      Date.now() - parsed.savedAt < 24 * 60 * 60 * 1000
+    ) {
+      return parsed as SavedSessionMeta;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeSavedSessionMeta(meta: SavedSessionMeta | null): void {
+  try {
+    if (!meta) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(meta));
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export interface UpdateSettingsInput {
@@ -216,13 +276,14 @@ export function useDisciplineData() {
     void refreshAuthStatus();
   }, [refreshAuthStatus]);
 
-  // Track Firebase Auth state
+  // Track Firebase Auth state and restore valid device session across page reloads
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
       void refreshAuthStatus(firebaseUser);
       if (!firebaseUser) {
+        writeSavedSessionMeta(null);
         setSessionRole(null);
         setRoleToken(null);
         setProfileReady(false);
@@ -231,6 +292,13 @@ export function useDisciplineData() {
         setStudents([]);
         setCases([]);
         setDataLoading(false);
+        return;
+      }
+
+      const saved = readSavedSessionMeta();
+      if (saved && saved.uid === firebaseUser.uid) {
+        setSessionRole((prev) => prev || saved.role);
+        setRoleToken((prev) => prev || saved.roleToken);
       }
     });
     return unsubscribe;
@@ -416,8 +484,8 @@ export function useDisciplineData() {
           }
         }
 
-        // Import school CSV roster only once if shared school database currently has zero students
-        if (activeRole === 'pentadbir' || activeRole === 'guru_disiplin' || isBootstrapAdmin) {
+        // Import school CSV roster once if shared school database currently has zero students
+        try {
           const existingStudentsCheck = await getDocs(
             query(
               collection(db, 'students'),
@@ -450,6 +518,8 @@ export function useDisciplineData() {
               await batch.commit();
             }
           }
+        } catch {
+          // Ignore race condition if another teacher seeded concurrently
         }
 
         if (!cancelled) {
@@ -490,7 +560,7 @@ export function useDisciplineData() {
     const studentsQuery = query(
       collection(db, 'students'),
       where('schoolId', '==', SHARED_SCHOOL_ID),
-      limit(1000)
+      limit(2000)
     );
     const studentsUnsub = onSnapshot(
       studentsQuery,
@@ -511,7 +581,7 @@ export function useDisciplineData() {
     const casesQuery = query(
       collection(db, 'disciplineCases'),
       where('schoolId', '==', SHARED_SCHOOL_ID),
-      limit(500)
+      limit(1000)
     );
     const casesUnsub = onSnapshot(
       casesQuery,
@@ -637,6 +707,29 @@ export function useDisciplineData() {
         if (!res.ok) {
           throw new Error(data.error || 'Gagal menyimpan tetapan kata laluan awal.');
         }
+
+        // Also mirror PBKDF2 hashes to shared Firestore config so GitHub Pages uses the same passcodes
+        try {
+          const currentUser = await ensurePasswordSessionUser();
+          const sharedCfgRef = doc(db, 'roleConfigs', SHARED_SCHOOL_ID);
+          const sharedCfgSnap = await getDoc(sharedCfgRef);
+          if (!sharedCfgSnap.exists()) {
+            const [adminHash, teacherHash] = await Promise.all([
+              hashPasscodeClient(adminDisciplinePasscode),
+              hashPasscodeClient(teacherPasscode),
+            ]);
+            await setDoc(sharedCfgRef, {
+              ownerId: currentUser.uid,
+              adminDisciplineHash: adminHash,
+              teacherHash,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch {
+          // Non-fatal if Anonymous provider is not yet toggled in Firebase Console
+        }
+
         await refreshAuthStatus();
       } catch (error) {
         const msg = formatAuthError(error) || 'Gagal menyimpan tetapan kata laluan awal.';
@@ -699,7 +792,14 @@ export function useDisciplineData() {
           }
 
           setStaticAttempts({ count: 0, resetAt: 0 });
-          setRoleToken(`static:${currentUser.uid}:${selectedRole}`);
+          const nextToken = `static:${currentUser.uid}:${selectedRole}`;
+          writeSavedSessionMeta({
+            uid: currentUser.uid,
+            role: selectedRole,
+            roleToken: nextToken,
+            savedAt: Date.now(),
+          });
+          setRoleToken(nextToken);
           setSessionRole(selectedRole);
           return;
         }
@@ -721,6 +821,12 @@ export function useDisciplineData() {
         if (!res.ok || !data.roleToken || !data.user?.role) {
           throw new Error(data.error || 'Kata laluan tidak tepat bagi peranan yang dipilih.');
         }
+        writeSavedSessionMeta({
+          uid: currentUser.uid,
+          role: data.user.role,
+          roleToken: data.roleToken,
+          savedAt: Date.now(),
+        });
         setRoleToken(data.roleToken);
         setSessionRole(data.user.role);
       } catch (error) {
@@ -734,6 +840,7 @@ export function useDisciplineData() {
   );
 
   const changeRole = useCallback(async () => {
+    writeSavedSessionMeta(null);
     setProfileReady(false);
     setSessionRole(null);
     setRoleToken(null);
@@ -744,6 +851,7 @@ export function useDisciplineData() {
   }, []);
 
   const logout = useCallback(async () => {
+    writeSavedSessionMeta(null);
     setProfileReady(false);
     setSessionRole(null);
     setRoleToken(null);
@@ -929,13 +1037,9 @@ export function useDisciplineData() {
   );
 
   const registerCase = useCallback(
-    async (input: CreateCaseInput) => {
+    async (input: CreateCaseInput): Promise<RegisterCaseResult | undefined> => {
       if (!user) throw new Error('Sila log masuk terlebih dahulu.');
       const uid = user.uid;
-      const student = students.find((s) => s.id === input.studentDocId);
-      if (!student) {
-        throw new Error('Murid yang dipilih tidak ditemui.');
-      }
 
       const incidentDate = input.incidentDate.trim();
       if (!BLUEPRINT_LIMITS.datePattern.test(incidentDate)) {
@@ -948,8 +1052,102 @@ export function useDisciplineData() {
       const reportedBy = input.reportedBy.trim().slice(0, BLUEPRINT_LIMITS.personNameMax);
       const demeritAdded = Math.max(0, Math.min(100, Math.round(input.demeritAdded)));
 
-      if (location.length < 2 || description.length < 5 || actionTaken.length < 2 || reportedBy.length < 2) {
-        throw new Error('Sila lengkapkan lokasi, keterangan (min 5 aksara), tindakan, dan nama pelapor.');
+      if (
+        location.length < 2 ||
+        description.length < 5 ||
+        actionTaken.length < 2 ||
+        reportedBy.length < 2
+      ) {
+        throw new Error(
+          'Sila lengkapkan lokasi, keterangan (min 5 aksara), tindakan, dan nama pelapor.'
+        );
+      }
+
+      let targetStudent: StudentRecord | undefined = input.studentDocId
+        ? students.find((s) => s.id === input.studentDocId)
+        : undefined;
+      let autoCreatedStudent = false;
+      let studentDocId = targetStudent?.id || '';
+      let studentName = targetStudent?.fullName || '';
+      let studentCode = targetStudent?.studentCode || '';
+      let className = targetStudent?.className || '';
+      let newStudentPayload: {
+        formLevel: FormLevel;
+        gender: Gender;
+        guardianName: string;
+        status: StudentStatus;
+        demeritPoints: number;
+      } | null = null;
+
+      if (!targetStudent && input.newStudent) {
+        const cleanName = input.newStudent.fullName
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, BLUEPRINT_LIMITS.personNameMax);
+        const cleanClass = input.newStudent.className
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, BLUEPRINT_LIMITS.classNameMax);
+        const cleanGuardian = (
+          input.newStudent.guardianName?.trim() || 'Penjaga Berdaftar'
+        ).slice(0, BLUEPRINT_LIMITS.personNameMax);
+
+        if (cleanName.length < 2 || cleanClass.length < 2) {
+          throw new Error('Sila lengkapkan nama penuh dan kelas murid baharu.');
+        }
+
+        const rawCode = input.newStudent.studentCode?.trim() || '';
+        const candidateCode = rawCode
+          ? sanitizeCode(rawCode, BLUEPRINT_LIMITS.studentCodeMax)
+          : `M-${incidentDate.slice(0, 4)}-${Math.random()
+              .toString(36)
+              .slice(2, 6)
+              .toUpperCase()
+              .replace(/[^A-Z0-9]/g, 'X')}`;
+
+        if (candidateCode.length < 2 || !BLUEPRINT_LIMITS.codePattern.test(candidateCode)) {
+          throw new Error(
+            'Kod murid tidak sah (gunakan huruf, nombor, atau sengkang sahaja).'
+          );
+        }
+
+        // Match existing student automatically if same Name+Class or ID already stored by another teacher
+        const normIdentity = `${cleanName.toUpperCase()}::${cleanClass.toUpperCase()}`;
+        const existingMatch = students.find(
+          (s) =>
+            s.studentCode.toUpperCase() === candidateCode ||
+            `${s.fullName.trim().toUpperCase().replace(/\s+/g, ' ')}::${s.className
+              .trim()
+              .toUpperCase()
+              .replace(/\s+/g, ' ')}` === normIdentity
+        );
+
+        if (existingMatch) {
+          targetStudent = existingMatch;
+          studentDocId = existingMatch.id;
+          studentName = existingMatch.fullName;
+          studentCode = existingMatch.studentCode;
+          className = existingMatch.className;
+        } else {
+          autoCreatedStudent = true;
+          studentDocId = makeDocId('stu');
+          studentName = cleanName;
+          studentCode = candidateCode;
+          className = cleanClass;
+          const initialStatus: StudentStatus =
+            demeritAdded >= 25 ? 'Amaran' : demeritAdded >= 12 ? 'Dipantau' : 'Aktif';
+          newStudentPayload = {
+            formLevel: input.newStudent.formLevel,
+            gender: input.newStudent.gender,
+            guardianName: cleanGuardian,
+            status: initialStatus,
+            demeritPoints: Math.min(1000, demeritAdded),
+          };
+        }
+      }
+
+      if (!studentDocId || (!targetStudent && !newStudentPayload)) {
+        throw new Error('Sila pilih murid berdaftar atau lengkapkan maklumat murid baharu.');
       }
 
       const existingNumbers = new Set(cases.map((c) => c.caseNumber));
@@ -964,14 +1162,47 @@ export function useDisciplineData() {
       const caseId = makeDocId('kes');
 
       try {
-        await setDoc(doc(db, 'disciplineCases', caseId), {
+        const batch = writeBatch(db);
+
+        if (autoCreatedStudent && newStudentPayload) {
+          batch.set(doc(db, 'students', studentDocId), {
+            ownerId: uid,
+            schoolId: SHARED_SCHOOL_ID,
+            studentCode,
+            fullName: studentName,
+            className,
+            formLevel: newStudentPayload.formLevel,
+            gender: newStudentPayload.gender,
+            guardianName: newStudentPayload.guardianName,
+            status: newStudentPayload.status,
+            demeritPoints: newStudentPayload.demeritPoints,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (targetStudent) {
+          const updatedDemerit = Math.min(1000, targetStudent.demeritPoints + demeritAdded);
+          const autoStatus: StudentStatus =
+            updatedDemerit >= 25
+              ? 'Amaran'
+              : updatedDemerit >= 12
+              ? 'Dipantau'
+              : targetStudent.status;
+
+          batch.update(doc(db, 'students', targetStudent.id), {
+            demeritPoints: updatedDemerit,
+            status: autoStatus,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        batch.set(doc(db, 'disciplineCases', caseId), {
           ownerId: uid,
           schoolId: SHARED_SCHOOL_ID,
           caseNumber,
-          studentDocId: student.id,
-          studentName: student.fullName.slice(0, BLUEPRINT_LIMITS.personNameMax),
-          studentCode: student.studentCode,
-          className: student.className,
+          studentDocId,
+          studentName: studentName.slice(0, BLUEPRINT_LIMITS.personNameMax),
+          studentCode,
+          className,
           category: input.category,
           severity: input.severity,
           incidentDate,
@@ -986,17 +1217,14 @@ export function useDisciplineData() {
           updatedAt: serverTimestamp(),
         });
 
-        const updatedDemerit = Math.min(1000, student.demeritPoints + demeritAdded);
-        const autoStatus: StudentStatus =
-          updatedDemerit >= 25 ? 'Amaran' : updatedDemerit >= 12 ? 'Dipantau' : student.status;
+        await batch.commit();
 
-        await updateDoc(doc(db, 'students', student.id), {
-          demeritPoints: updatedDemerit,
-          status: autoStatus,
-          updatedAt: serverTimestamp(),
-        });
-
-        return caseNumber;
+        return {
+          caseNumber,
+          studentName,
+          className,
+          autoCreatedStudent,
+        };
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `disciplineCases/${caseId}`);
       }

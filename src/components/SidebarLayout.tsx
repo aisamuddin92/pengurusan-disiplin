@@ -70,9 +70,21 @@ export function SidebarLayout({
   const allowedItems =
     userRole === 'guru_biasa'
       ? NAV_ITEMS.filter(
-          (item) => item.id === 'daftar-kes' || item.id === 'senarai-rekod'
+          (item) =>
+            item.id === 'dashboard' ||
+            item.id === 'murid' ||
+            item.id === 'daftar-kes' ||
+            item.id === 'senarai-rekod'
         )
       : NAV_ITEMS;
+
+  const mobileQuickItems = NAV_ITEMS.filter(
+    (item) =>
+      item.id === 'dashboard' ||
+      item.id === 'daftar-kes' ||
+      item.id === 'senarai-rekod' ||
+      item.id === 'murid'
+  );
 
   const currentNav =
     allowedItems.find((n) => n.id === activeSection) || allowedItems[0];
@@ -234,9 +246,49 @@ export function SidebarLayout({
         </header>
 
         {/* Viewport Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav
+          aria-label="Navigasi Pantas Telefon"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 no-print pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-4 h-16">
+            {mobileQuickItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              const shortLabel =
+                item.id === 'daftar-kes'
+                  ? 'Daftar Kes'
+                  : item.id === 'senarai-rekod'
+                  ? 'Rekod'
+                  : item.id === 'murid'
+                  ? 'Murid'
+                  : 'Dashboard';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectNav(item.id)}
+                  className={`flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#0F2544] font-bold bg-slate-50/80 border-t-2 border-[#0F2544]'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? 'text-[#0F2544]' : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="truncate max-w-full">{shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

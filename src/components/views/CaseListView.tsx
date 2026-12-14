@@ -207,14 +207,14 @@ export function CaseListView({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-5 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama murid, no. rujukan kes, atau lokasi..."
-              aria-label="Cari rekod mengikut nama murid atau no. kes"
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[42px]"
-            />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama murid, no. rujukan kes, atau lokasi..."
+                aria-label="Cari rekod mengikut nama murid atau no. kes"
+                className="w-full pl-9 pr-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[42px]"
+              />
           </div>
 
           <div className="md:col-span-3">
@@ -381,6 +381,9 @@ export function CaseListView({
                   </div>
 
                   <p className="text-xs text-slate-600 line-clamp-2">{item.actionTaken}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Dilaporkan oleh: <span className="font-medium text-slate-700">{item.reportedBy}</span>
+                  </p>
 
                   <div className="flex items-center justify-end gap-2 pt-1">
                     {confirmDeleteId === item.id ? (
@@ -472,8 +475,11 @@ export function CaseListView({
                       <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap tabular-nums">
                         {formatDateMalay(item.incidentDate)}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate">
-                        {item.actionTaken}
+                      <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px]">
+                        <div className="truncate">{item.actionTaken}</div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          Pelapor: {item.reportedBy}
+                        </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span

@@ -51,12 +51,14 @@ function AppShell() {
 
   useEffect(() => {
     if (!sessionRole) return;
-    if (sessionRole === 'guru_biasa') {
-      if (activeSection !== 'daftar-kes' && activeSection !== 'senarai-rekod') {
-        setActiveSection('daftar-kes');
-      }
-    } else {
-      setActiveSection((prev) => prev || 'dashboard');
+    if (
+      sessionRole === 'guru_biasa' &&
+      activeSection !== 'dashboard' &&
+      activeSection !== 'murid' &&
+      activeSection !== 'daftar-kes' &&
+      activeSection !== 'senarai-rekod'
+    ) {
+      setActiveSection('dashboard');
     }
   }, [sessionRole, activeSection]);
 
@@ -89,9 +91,11 @@ function AppShell() {
 
   const resolvedSection: NavSection =
     sessionRole === 'guru_biasa' &&
+    activeSection !== 'dashboard' &&
+    activeSection !== 'murid' &&
     activeSection !== 'daftar-kes' &&
     activeSection !== 'senarai-rekod'
-      ? 'daftar-kes'
+      ? 'dashboard'
       : activeSection;
 
   const fallbackRoleLabel =
@@ -108,22 +112,24 @@ function AppShell() {
       onChangeRole={() => void changeRole()}
       onLogout={() => void logout()}
     >
-      {resolvedSection === 'dashboard' && canManageRecords && (
+      {resolvedSection === 'dashboard' && (
         <DashboardView
           students={students}
           cases={cases}
           settings={settings}
           dataLoading={dataLoading}
           seeding={seeding}
+          canManage={canManageRecords}
           onLoadSample={loadSampleData}
           onNavigate={setActiveSection}
         />
       )}
 
-      {resolvedSection === 'murid' && canManageRecords && (
+      {resolvedSection === 'murid' && (
         <StudentsView
           students={students}
           seeding={seeding}
+          canManage={canManageRecords}
           onAddStudent={addStudent}
           onUpdateStudent={updateStudent}
           onDeleteStudent={deleteStudent}
@@ -137,7 +143,6 @@ function AppShell() {
           students={students}
           cases={cases}
           dataLoading={dataLoading}
-          canManageStudents={canManageRecords}
           defaultReporter={
             userProfile?.displayName || user.displayName || 'Guru Pelapor'
           }

@@ -30,6 +30,7 @@ interface DashboardViewProps {
   settings: SchoolSettings | null;
   dataLoading: boolean;
   seeding: boolean;
+  canManage?: boolean;
   onLoadSample: () => Promise<void>;
   onNavigate: (section: NavSection) => void;
 }
@@ -40,6 +41,7 @@ export function DashboardView({
   settings,
   dataLoading,
   seeding,
+  canManage = true,
   onLoadSample,
   onNavigate,
 }: DashboardViewProps) {
@@ -133,21 +135,31 @@ export function DashboardView({
             Ringkasan Pengurusan Disiplin
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            Pemantauan keseluruhan rekod murid, kes salah laku, dan trend bulanan sekolah.
+            Pemantauan berpusat rekod murid, kes salah laku, dan trend bulanan sekolah di semua peranti guru.
           </p>
         </div>
 
-        {!settings?.seededDemo && students.length === 0 && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {canManage && !settings?.seededDemo && students.length === 0 && (
+            <button
+              type="button"
+              onClick={() => void onLoadSample()}
+              disabled={seeding}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Database className="w-4 h-4" />
+              {seeding ? 'Memuatkan Data Contoh...' : 'Muatkan Data Contoh Rekaan'}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => void onLoadSample()}
-            disabled={seeding}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() => onNavigate('daftar-kes')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#0F2544] hover:bg-[#1A365D] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Database className="w-4 h-4" />
-            {seeding ? 'Memuatkan Data Contoh...' : 'Muatkan Data Contoh Rekaan'}
+            <FilePlus2 className="w-4 h-4" />
+            Daftar Kes Disiplin
           </button>
-        )}
+        </div>
       </div>
 
       {/* Empty Onboarding Prompt */}
@@ -158,26 +170,30 @@ export function DashboardView({
               Pangkalan Data Masih Kosong
             </h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Anda boleh memuatkan 10 rekod contoh rekaan (5 murid contoh dan 5 kes disiplin contoh) untuk meneroka carta statistik serta jadual, atau mula mendaftarkan rekod murid anda sendiri.
+              {canManage
+                ? 'Anda boleh memuatkan 10 rekod contoh rekaan (5 murid contoh dan 5 kes disiplin contoh) untuk meneroka carta statistik serta jadual, atau mula mendaftarkan rekod murid dan kes disiplin.'
+                : 'Belum ada kes disiplin direkodkan. Anda boleh terus mendaftarkan kes disiplin dan maklumat murid baharu akan disimpan secara automatik.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => void onLoadSample()}
+                disabled={seeding}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Database className="w-4 h-4" />
+                {seeding ? 'Memuatkan...' : 'Muatkan Data Contoh'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => void onLoadSample()}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Database className="w-4 h-4" />
-              {seeding ? 'Memuatkan...' : 'Muatkan Data Contoh'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('murid')}
+              onClick={() => onNavigate(canManage ? 'murid' : 'daftar-kes')}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Users className="w-4 h-4" />
-              Tambah Murid Manual
+              <FilePlus2 className="w-4 h-4" />
+              {canManage ? 'Tambah Murid Manual' : 'Daftar Kes Baharu'}
             </button>
           </div>
         </div>
@@ -262,14 +278,16 @@ export function DashboardView({
                 Carta statistik jumlah kes disiplin yang dilaporkan setiap bulan
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('analisis')}
-              className="text-xs font-semibold text-[#0F2544] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Analisis Penuh
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => onNavigate('analisis')}
+                className="text-xs font-semibold text-[#0F2544] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Analisis Penuh
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           <MonthlyCasesChart data={stats.monthlyData} />
         </div>

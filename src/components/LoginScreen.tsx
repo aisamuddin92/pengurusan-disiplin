@@ -46,9 +46,9 @@ const ROLE_OPTIONS: {
   {
     id: 'guru_biasa',
     title: 'Guru Biasa',
-    subtitle: 'Pelapor & Paparan Rekod',
+    subtitle: 'Dashboard, Daftar Kes & Rekod',
     accessSummary:
-      'Hanya boleh melaporkan kes disiplin baharu dan melihat senarai rekod disiplin sahaja.',
+      'Boleh melihat Dashboard sekolah, menyemak Data Murid, melaporkan kes disiplin (termasuk simpanan automatik murid baharu), dan melihat rekod di semua peranti.',
     icon: Users,
   },
 ];
@@ -331,7 +331,7 @@ export function LoginScreen({
                         value={passcode}
                         onChange={(e) => setPasscode(e.target.value)}
                         placeholder={`Masukkan kata laluan ${selectedMeta.title}`}
-                        className="w-full pl-9 pr-12 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[46px]"
+                        className="w-full pl-9 pr-12 py-2.5 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[46px]"
                       />
                       <button
                         type="button"
@@ -391,7 +391,7 @@ export function LoginScreen({
                     </div>
                     <div className="pt-2 border-t border-white/15">
                       <strong className="text-white">Guru Biasa:</strong>{' '}
-                      Akses pantas untuk terus melaporkan kes disiplin baharu dan melihat senarai rekod disiplin sahaja.
+                      Akses terus untuk melihat Dashboard, menyemak Data Murid, melaporkan kes disiplin baharu, dan melihat rekod terkini secara automatik di telefon atau laptop.
                     </div>
                   </div>
                 </div>
