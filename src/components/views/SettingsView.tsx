@@ -224,9 +224,11 @@ export function SettingsView({
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 block">E-mel Google</span>
+                <span className="text-slate-500 block">Kaedah Pengesahan</span>
                 <span className="font-medium text-slate-800 break-all">
-                  {userProfile?.email || '-'}
+                  {userProfile?.email && !userProfile.email.endsWith('@skspp.edu.my')
+                    ? userProfile.email
+                    : 'Log Masuk Kata Laluan Sekolah'}
                 </span>
               </div>
               <div>

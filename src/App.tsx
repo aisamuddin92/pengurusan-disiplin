@@ -20,6 +20,7 @@ function AppShell() {
     authLoading,
     authError,
     authStatus,
+    needsAnonymousEnableHint,
     sessionRole,
     roleLoading,
     roleError,
@@ -31,11 +32,10 @@ function AppShell() {
     seeding,
     isAdmin,
     canManageRecords,
-    loginWithGoogle,
+    loginWithGoogleFallback,
     setupInitialPasscodes,
     loginWithRole,
     changeRole,
-    switchGoogleAccount,
     logout,
     loadSampleData,
     importCsvStudents,
@@ -76,14 +76,13 @@ function AppShell() {
   if (!user || !sessionRole) {
     return (
       <LoginScreen
-        user={user}
         authStatus={authStatus}
+        needsAnonymousEnableHint={needsAnonymousEnableHint}
         loading={roleLoading || authLoading}
         error={roleError || authError}
-        onLoginWithGoogle={loginWithGoogle}
         onLoginWithRole={loginWithRole}
         onSetupPasscodes={setupInitialPasscodes}
-        onSwitchGoogleAccount={switchGoogleAccount}
+        onGoogleFallback={loginWithGoogleFallback}
       />
     );
   }
@@ -95,15 +94,18 @@ function AppShell() {
       ? 'daftar-kes'
       : activeSection;
 
+  const fallbackRoleLabel =
+    sessionRole === 'guru_biasa' ? 'Guru Biasa' : 'Guru Disiplin / Admin';
+
   return (
     <SidebarLayout
       activeSection={resolvedSection}
       onNavigate={setActiveSection}
       settings={settings}
-      userName={userProfile?.displayName || user.displayName || 'Guru Disiplin'}
-      userEmail={userProfile?.email || user.email || ''}
+      userName={user.displayName || fallbackRoleLabel}
+      userEmail={user.email || ''}
       userRole={sessionRole}
-      onChangeRole={changeRole}
+      onChangeRole={() => void changeRole()}
       onLogout={() => void logout()}
     >
       {resolvedSection === 'dashboard' && canManageRecords && (
@@ -134,6 +136,8 @@ function AppShell() {
         <RegisterCaseView
           students={students}
           cases={cases}
+          dataLoading={dataLoading}
+          canManageStudents={canManageRecords}
           defaultReporter={
             userProfile?.displayName || user.displayName || 'Guru Pelapor'
           }

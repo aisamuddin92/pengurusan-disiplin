@@ -11,23 +11,21 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import type { AppRole } from '../types/discipline';
 import type { RoleAuthStatus } from '../hooks/useDisciplineData';
 import { SchoolEmblem } from './SchoolEmblem';
 
 interface LoginScreenProps {
-  user: User | null;
   authStatus: RoleAuthStatus | null;
+  needsAnonymousEnableHint?: boolean;
   loading: boolean;
   error: string | null;
-  onLoginWithGoogle: () => Promise<void>;
   onLoginWithRole: (role: AppRole, passcode: string) => Promise<void>;
   onSetupPasscodes: (
     adminDisciplinePasscode: string,
     teacherPasscode: string
   ) => Promise<void>;
-  onSwitchGoogleAccount: () => Promise<void>;
+  onGoogleFallback?: () => Promise<void>;
 }
 
 const ROLE_OPTIONS: {
@@ -56,14 +54,13 @@ const ROLE_OPTIONS: {
 ];
 
 export function LoginScreen({
-  user,
   authStatus,
+  needsAnonymousEnableHint = false,
   loading,
   error,
-  onLoginWithGoogle,
   onLoginWithRole,
   onSetupPasscodes,
-  onSwitchGoogleAccount,
+  onGoogleFallback,
 }: LoginScreenProps) {
   const [selectedRole, setSelectedRole] = useState<AppRole>('pentadbir');
   const [passcode, setPasscode] = useState('');
@@ -71,7 +68,7 @@ export function LoginScreen({
   const [localError, setLocalError] = useState<string | null>(null);
   const passcodeInputRef = useRef<HTMLInputElement | null>(null);
 
-  // First-run setup form state (when server secrets/hashes are not configured yet)
+  // First-run setup form state (when secrets/hashes are not configured yet)
   const [setupAdminPass, setSetupAdminPass] = useState('');
   const [setupTeacherPass, setSetupTeacherPass] = useState('');
   const [showSetupPass, setShowSetupPass] = useState(false);
@@ -84,7 +81,7 @@ export function LoginScreen({
     setSelectedRole(roleId);
     setPasscode('');
     setLocalError(null);
-    if (authStatus && !authStatus.setupRequired && !authStatus.needsGoogleFirst) {
+    if (!authStatus?.setupRequired) {
       setTimeout(() => passcodeInputRef.current?.focus(), 0);
     }
   };
@@ -122,8 +119,7 @@ export function LoginScreen({
   };
 
   const displayError = localError || error;
-  const needsGoogleFirst = authStatus?.mode === 'static' && !user;
-  const needsInitialSetup = !needsGoogleFirst && authStatus?.setupRequired === true;
+  const needsInitialSetup = authStatus?.setupRequired === true;
 
   return (
     <div className="min-h-dvh bg-slate-50 flex flex-col justify-between">
@@ -143,36 +139,46 @@ export function LoginScreen({
 
       <main className="flex-1 flex items-center justify-center p-3 sm:p-6">
         <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-          {/* Left Column: Role Selection + Password Login / First-Run Activation */}
+          {/* Left Column: Direct Role Selection + Password Login */}
           <div className="lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-between">
             <div>
               <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide mb-1.5">
                 Unit Hal Ehwal Murid · Kawalan Akses Berperanan
               </p>
               <h1 className="text-xl sm:text-3xl font-bold text-slate-900 leading-tight mb-2 [text-wrap:balance]">
-                Log Masuk Khas E-DISIPLIN
+                Log Masuk E-DISIPLIN
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-5 sm:mb-6">
-                Klik peranan anda sama ada <strong>Guru Disiplin / Admin</strong> atau{' '}
-                <strong>Guru Biasa</strong>, kemudian masukkan kata laluan yang ditetapkan.
+                Pilih peranan anda sama ada <strong>Guru Disiplin / Admin</strong> atau{' '}
+                <strong>Guru Biasa</strong>, kemudian masukkan kata laluan sahaja untuk terus masuk.
               </p>
 
               {setupSuccess && (
                 <div className="mb-5 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800">
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span>
-                    Kata laluan peranan telah diaktifkan. Klik peranan di bawah dan masukkan kata laluan untuk log masuk.
+                    Kata laluan peranan telah diaktifkan. Pilih peranan di bawah dan masukkan kata laluan untuk log masuk.
                   </span>
                 </div>
               )}
 
               {displayError && (
-                <div className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
-                  {displayError}
+                <div className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed space-y-2">
+                  <p>{displayError}</p>
+                  {needsAnonymousEnableHint && onGoogleFallback && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void onGoogleFallback()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-red-300 text-red-800 font-semibold rounded-md hover:bg-red-100/60 cursor-pointer"
+                    >
+                      Sahkan Akaun Google Sementara
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Step 1: Always display the two clickable role cards */}
+              {/* Step 1: Role Selection Cards */}
               <div className="mb-5">
                 <span className="block text-xs font-semibold text-slate-700 mb-2">
                   1. Pilih Peranan Pengguna
@@ -224,22 +230,7 @@ export function LoginScreen({
                 </p>
               </div>
 
-              {needsGoogleFirst ? (
-                <div className="space-y-4 pt-4 border-t border-slate-200">
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Untuk membuka akses pangkalan data awan sekolah, sila sahkan identiti Akaun Google anda terlebih dahulu.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void onLoginWithGoogle()}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#0F2544] hover:bg-[#1A365D] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[46px]"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    {loading ? 'Menghubungkan Akaun...' : '2. Sahkan Akaun Google'}
-                  </button>
-                </div>
-              ) : needsInitialSetup ? (
+              {needsInitialSetup ? (
                 <form
                   onSubmit={(e) => void handleSetupSubmit(e)}
                   className="space-y-4 pt-4 border-t border-slate-200"
@@ -359,29 +350,6 @@ export function LoginScreen({
                     </div>
                   </div>
 
-                  {user ? (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="text-slate-700 min-w-0 break-words">
-                        Akaun Google Aktif:{' '}
-                        <span className="font-semibold text-slate-900">
-                          {user.displayName || user.email}
-                        </span>{' '}
-                        <span className="text-slate-500">({user.email})</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void onSwitchGoogleAccount()}
-                        className="text-xs font-semibold text-[#0F2544] hover:underline cursor-pointer shrink-0 py-1"
-                      >
-                        Tukar Akaun Google
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Pengesahan identiti Akaun Google akan diminta secara automatik apabila anda menekan butang log masuk.
-                    </p>
-                  )}
-
                   <div className="pt-1">
                     <button
                       type="submit"
@@ -390,7 +358,7 @@ export function LoginScreen({
                     >
                       <LogIn className="w-4 h-4" />
                       {loading
-                        ? 'Mengesahkan Akses...'
+                        ? 'Mengesahkan Kata Laluan...'
                         : `Log Masuk · ${selectedMeta.title}`}
                     </button>
                   </div>
@@ -423,7 +391,7 @@ export function LoginScreen({
                     </div>
                     <div className="pt-2 border-t border-white/15">
                       <strong className="text-white">Guru Biasa:</strong>{' '}
-                      Akses khusus untuk melaporkan kes disiplin baharu dan melihat senarai rekod disiplin sahaja.
+                      Akses pantas untuk terus melaporkan kes disiplin baharu dan melihat senarai rekod disiplin sahaja.
                     </div>
                   </div>
                 </div>
@@ -432,7 +400,7 @@ export function LoginScreen({
 
             <div className="pt-5 mt-6 sm:mt-8 border-t border-slate-700 flex items-center gap-2.5 text-xs text-slate-300">
               <ShieldCheck className="w-4 h-4 text-slate-200 shrink-0" />
-              <span>Pengesahan Pelayan &amp; Pengasingan Akses Berperanan</span>
+              <span>Log Masuk Pantas Peranan &amp; Kata Laluan Sekolah</span>
             </div>
           </div>
         </div>

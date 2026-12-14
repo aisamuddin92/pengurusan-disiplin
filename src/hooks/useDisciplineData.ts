@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   type User,
@@ -10,6 +11,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -35,6 +37,7 @@ import { hashPasscodeClient, verifyPasscodeClient } from '../utils/roleCrypto';
 import {
   BLUEPRINT_LIMITS,
   generateCaseNumber,
+  SHARED_SCHOOL_ID,
   type AppRole,
   type CaseCategory,
   type CaseSeverity,
@@ -52,7 +55,6 @@ export interface RoleAuthStatus {
   setupRequired: boolean;
   envConfigured: boolean;
   mode: 'server' | 'static';
-  needsGoogleFirst?: boolean;
 }
 
 export interface CreateStudentInput {
@@ -115,6 +117,8 @@ export function useDisciplineData() {
   const [roleToken, setRoleToken] = useState<string | null>(null);
   const [roleLoading, setRoleLoading] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [needsAnonymousEnableHint, setNeedsAnonymousEnableHint] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
@@ -154,25 +158,56 @@ export function useDisciplineData() {
         setupRequired: false,
         envConfigured: false,
         mode: 'static',
-        needsGoogleFirst: true,
       });
       return;
     }
 
     try {
-      const cfgSnap = await getDoc(doc(db, 'roleConfigs', activeUser.uid));
-      setAuthStatus({
-        setupRequired: !cfgSnap.exists(),
-        envConfigured: false,
-        mode: 'static',
-        needsGoogleFirst: false,
-      });
-    } catch {
+      const sharedCfgRef = doc(db, 'roleConfigs', SHARED_SCHOOL_ID);
+      const sharedCfgSnap = await getDoc(sharedCfgRef);
+      if (sharedCfgSnap.exists()) {
+        setAuthStatus({
+          setupRequired: false,
+          envConfigured: false,
+          mode: 'static',
+        });
+        return;
+      }
+
+      // Migrate legacy per-UID role config to shared school config once if present
+      const legacyCfgSnap = await getDoc(doc(db, 'roleConfigs', activeUser.uid));
+      if (legacyCfgSnap.exists()) {
+        const legacyData = legacyCfgSnap.data() as {
+          adminDisciplineHash?: string;
+          teacherHash?: string;
+        };
+        if (legacyData.adminDisciplineHash && legacyData.teacherHash) {
+          await setDoc(sharedCfgRef, {
+            ownerId: activeUser.uid,
+            adminDisciplineHash: legacyData.adminDisciplineHash,
+            teacherHash: legacyData.teacherHash,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          setAuthStatus({
+            setupRequired: false,
+            envConfigured: false,
+            mode: 'static',
+          });
+          return;
+        }
+      }
+
       setAuthStatus({
         setupRequired: true,
         envConfigured: false,
         mode: 'static',
-        needsGoogleFirst: false,
+      });
+    } catch {
+      setAuthStatus({
+        setupRequired: false,
+        envConfigured: false,
+        mode: 'static',
       });
     }
   }, []);
@@ -190,6 +225,7 @@ export function useDisciplineData() {
       if (!firebaseUser) {
         setSessionRole(null);
         setRoleToken(null);
+        setProfileReady(false);
         setUserProfile(null);
         setSettings(null);
         setStudents([]);
@@ -200,19 +236,32 @@ export function useDisciplineData() {
     return unsubscribe;
   }, [refreshAuthStatus]);
 
-  // Bootstrap user profile and school settings once authenticated & role verified
+  // Bootstrap user profile, migrate legacy per-user docs to shared school workspace, and ensure shared school settings
   useEffect(() => {
-    if (!authReady || !user || !sessionRole) return;
+    if (!authReady || !user || !sessionRole) {
+      setProfileReady(false);
+      return;
+    }
     const uid = user.uid;
     const activeRole = sessionRole;
     let cancelled = false;
+    setProfileReady(false);
 
     async function ensureUserAndSettings() {
       setDataLoading(true);
       try {
         const userRef = doc(db, 'users', uid);
         const userSnap = await getDoc(userRef);
-        const isBootstrapAdmin = user?.email === 'dragonais9212@gmail.com';
+        const isBootstrapAdmin =
+          Boolean(user?.emailVerified) && user?.email === 'dragonais9212@gmail.com';
+        const fallbackRoleLabel =
+          activeRole === 'guru_biasa' ? 'Guru Biasa' : 'Guru Disiplin';
+        const fallbackEmail =
+          activeRole === 'guru_biasa'
+            ? 'gurubiasa@skspp.edu.my'
+            : 'gurudisiplin@skspp.edu.my';
+        let needsLegacyMigration = false;
+
         if (!userSnap.exists()) {
           const firestoreRole: AppRole =
             !isBootstrapAdmin && activeRole === 'pentadbir'
@@ -220,9 +269,13 @@ export function useDisciplineData() {
               : activeRole;
           const profilePayload = {
             uid,
-            displayName: (user?.displayName || 'Guru Disiplin').slice(0, BLUEPRINT_LIMITS.personNameMax),
-            email: (user?.email || 'guru@sekolah.edu.my').slice(0, 120),
+            displayName: (user?.displayName || fallbackRoleLabel).slice(
+              0,
+              BLUEPRINT_LIMITS.personNameMax
+            ),
+            email: (user?.email || fallbackEmail).slice(0, 120),
             role: firestoreRole,
+            schoolId: SHARED_SCHOOL_ID,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
@@ -233,13 +286,22 @@ export function useDisciplineData() {
               displayName: profilePayload.displayName,
               email: profilePayload.email,
               role: activeRole,
+              schoolId: SHARED_SCHOOL_ID,
             });
           }
         } else {
           const existingProfile = userSnap.data() as UserProfile;
+          needsLegacyMigration = !existingProfile.schoolId;
+          const profileUpdates: Record<string, unknown> = {};
+          if (!existingProfile.schoolId) {
+            profileUpdates.schoolId = SHARED_SCHOOL_ID;
+          }
           if (isBootstrapAdmin && existingProfile.role !== activeRole) {
+            profileUpdates.role = activeRole;
+          }
+          if (Object.keys(profileUpdates).length > 0) {
             await updateDoc(userRef, {
-              role: activeRole,
+              ...profileUpdates,
               updatedAt: serverTimestamp(),
             });
           }
@@ -247,54 +309,132 @@ export function useDisciplineData() {
             setUserProfile({
               ...existingProfile,
               role: activeRole,
+              schoolId: SHARED_SCHOOL_ID,
             });
           }
         }
 
-        const settingsRef = doc(db, 'schoolSettings', uid);
-        const settingsSnap = await getDoc(settingsRef);
-        if (!settingsSnap.exists()) {
-          const initialSettings = {
-            ownerId: uid,
-            ...DEFAULT_SCHOOL_SETTINGS,
-            seededDemo: false,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          await setDoc(settingsRef, initialSettings);
+        // One-time migration of legacy owner-scoped students & discipline cases into shared schoolId
+        if (needsLegacyMigration && !cancelled) {
+          const legacyStudentsSnap = await getDocs(
+            query(collection(db, 'students'), where('ownerId', '==', uid), limit(1000))
+          );
+          const unmigratedStudents = legacyStudentsSnap.docs.filter(
+            (d) => d.data().schoolId !== SHARED_SCHOOL_ID
+          );
+          for (let i = 0; i < unmigratedStudents.length; i += 80) {
+            const chunk = unmigratedStudents.slice(i, i + 80);
+            const batch = writeBatch(db);
+            for (const d of chunk) {
+              batch.update(d.ref, {
+                schoolId: SHARED_SCHOOL_ID,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            await batch.commit();
+          }
+
+          const legacyCasesSnap = await getDocs(
+            query(collection(db, 'disciplineCases'), where('ownerId', '==', uid), limit(500))
+          );
+          const unmigratedCases = legacyCasesSnap.docs.filter(
+            (d) => d.data().schoolId !== SHARED_SCHOOL_ID
+          );
+          for (let i = 0; i < unmigratedCases.length; i += 80) {
+            const chunk = unmigratedCases.slice(i, i + 80);
+            const batch = writeBatch(db);
+            for (const d of chunk) {
+              batch.update(d.ref, {
+                schoolId: SHARED_SCHOOL_ID,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            await batch.commit();
+          }
+        }
+
+        // Ensure shared school settings document exists at schoolSettings/JBA1092
+        const sharedSettingsRef = doc(db, 'schoolSettings', SHARED_SCHOOL_ID);
+        const sharedSettingsSnap = await getDoc(sharedSettingsRef);
+        if (!sharedSettingsSnap.exists()) {
+          const legacySettingsSnap = await getDoc(doc(db, 'schoolSettings', uid));
+          if (legacySettingsSnap.exists()) {
+            const prev = legacySettingsSnap.data() as SchoolSettings;
+            const upgradedSchoolName =
+              prev.schoolName === 'SMK Seri Wawasan'
+                ? DEFAULT_SCHOOL_SETTINGS.schoolName
+                : prev.schoolName;
+            await setDoc(sharedSettingsRef, {
+              ownerId: uid,
+              schoolId: SHARED_SCHOOL_ID,
+              schoolName: upgradedSchoolName,
+              schoolCode:
+                prev.schoolName === 'SMK Seri Wawasan'
+                  ? DEFAULT_SCHOOL_SETTINGS.schoolCode
+                  : prev.schoolCode,
+              academicYear: prev.academicYear === '2026' ? '2027' : prev.academicYear,
+              principalName:
+                prev.schoolName === 'SMK Seri Wawasan'
+                  ? DEFAULT_SCHOOL_SETTINGS.principalName
+                  : prev.principalName,
+              disciplineHeadName:
+                prev.schoolName === 'SMK Seri Wawasan'
+                  ? DEFAULT_SCHOOL_SETTINGS.disciplineHeadName
+                  : prev.disciplineHeadName,
+              autoNotifyThreshold: prev.autoNotifyThreshold ?? 3,
+              seededDemo: Boolean(prev.seededDemo),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(sharedSettingsRef, {
+              ownerId: uid,
+              schoolId: SHARED_SCHOOL_ID,
+              ...DEFAULT_SCHOOL_SETTINGS,
+              seededDemo: false,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
         } else if (activeRole !== 'guru_biasa') {
-          const existingSettings = settingsSnap.data() as SchoolSettings;
+          const existingSettings = sharedSettingsSnap.data() as SchoolSettings;
           const updates: Record<string, unknown> = {};
           if (existingSettings.schoolName === 'SMK Seri Wawasan') {
-            updates.schoolName = 'SK Sri Pulai Perdana';
-            updates.schoolCode = 'JBA1092';
-            updates.principalName = 'Guru Besar SK Sri Pulai Perdana';
-            updates.disciplineHeadName = 'Ketua Guru Disiplin';
+            updates.schoolName = DEFAULT_SCHOOL_SETTINGS.schoolName;
+            updates.schoolCode = DEFAULT_SCHOOL_SETTINGS.schoolCode;
+            updates.principalName = DEFAULT_SCHOOL_SETTINGS.principalName;
+            updates.disciplineHeadName = DEFAULT_SCHOOL_SETTINGS.disciplineHeadName;
           }
           if (existingSettings.academicYear === '2026') {
             updates.academicYear = '2027';
           }
           if (Object.keys(updates).length > 0) {
-            await updateDoc(settingsRef, {
+            await updateDoc(sharedSettingsRef, {
               ...updates,
               updatedAt: serverTimestamp(),
             });
           }
         }
 
-        // Import 152 students from attached school CSV once if sentinel student not yet present
+        // Import school CSV roster only once if shared school database currently has zero students
         if (activeRole === 'pentadbir' || activeRole === 'guru_disiplin' || isBootstrapAdmin) {
-          const sentinelRef = doc(db, 'students', `${uid}_230101031254`);
-          const sentinelSnap = await getDoc(sentinelRef);
-          if (!sentinelSnap.exists() && !cancelled) {
+          const existingStudentsCheck = await getDocs(
+            query(
+              collection(db, 'students'),
+              where('schoolId', '==', SHARED_SCHOOL_ID),
+              limit(1)
+            )
+          );
+          if (existingStudentsCheck.empty && !cancelled) {
             const csvStudents = await fetchSchoolCsvStudents();
             for (let i = 0; i < csvStudents.length; i += 80) {
               const chunk = csvStudents.slice(i, i + 80);
               const batch = writeBatch(db);
               for (const s of chunk) {
-                const stuId = `${uid}_${s.studentCode}`;
+                const stuId = `${SHARED_SCHOOL_ID}_${s.studentCode}`.slice(0, 128);
                 batch.set(doc(db, 'students', stuId), {
                   ownerId: uid,
+                  schoolId: SHARED_SCHOOL_ID,
                   studentCode: s.studentCode,
                   fullName: s.fullName,
                   className: s.className,
@@ -311,6 +451,10 @@ export function useDisciplineData() {
             }
           }
         }
+
+        if (!cancelled) {
+          setProfileReady(true);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
       }
@@ -323,26 +467,29 @@ export function useDisciplineData() {
     };
   }, [authReady, user, sessionRole]);
 
-  // Attach scoped live Firestore listeners for settings, students, and cases
+  // Attach shared-school live Firestore listeners once user profile & schoolId are ready
   useEffect(() => {
-    if (!authReady || !user || !sessionRole) return;
-    const uid = user.uid;
+    if (!authReady || !user || !sessionRole || !profileReady) return;
 
     const settingsUnsub = onSnapshot(
-      doc(db, 'schoolSettings', uid),
+      doc(db, 'schoolSettings', SHARED_SCHOOL_ID),
       (snap) => {
         if (snap.exists()) {
           setSettings(snap.data() as SchoolSettings);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `schoolSettings/${uid}`);
+        handleFirestoreError(
+          error,
+          OperationType.GET,
+          `schoolSettings/${SHARED_SCHOOL_ID}`
+        );
       }
     );
 
     const studentsQuery = query(
       collection(db, 'students'),
-      where('ownerId', '==', uid),
+      where('schoolId', '==', SHARED_SCHOOL_ID),
       limit(1000)
     );
     const studentsUnsub = onSnapshot(
@@ -363,7 +510,7 @@ export function useDisciplineData() {
 
     const casesQuery = query(
       collection(db, 'disciplineCases'),
-      where('ownerId', '==', uid),
+      where('schoolId', '==', SHARED_SCHOOL_ID),
       limit(500)
     );
     const casesUnsub = onSnapshot(
@@ -387,27 +534,69 @@ export function useDisciplineData() {
       studentsUnsub();
       casesUnsub();
     };
-  }, [authReady, user, sessionRole]);
+  }, [authReady, user, sessionRole, profileReady]);
 
   const formatAuthError = useCallback((error: unknown): string | null => {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes('popup-closed-by-user')) return null;
+    if (
+      msg.includes('operation-not-allowed') ||
+      msg.includes('admin-restricted-operation')
+    ) {
+      setNeedsAnonymousEnableHint(true);
+      return 'Log masuk kata laluan sahaja memerlukan penyedia "Anonymous" diaktifkan sekali sahaja di Firebase Console (Authentication → Sign-in method → Anonymous → Enable).';
+    }
     if (msg.includes('unauthorized-domain')) {
       const host = typeof window !== 'undefined' ? window.location.hostname : '';
       return `Domain "${host}" belum dibenarkan di Firebase Authentication. Sila tambah domain ini di Firebase Console -> Authentication -> Settings -> Authorized domains.`;
     }
     if (msg.includes('popup-blocked')) {
-      return 'Tetingkap log masuk Google disekat oleh pelayar telefon/komputer anda. Sila benarkan popup untuk laman web ini.';
+      return 'Tetingkap pengesahan disekat oleh pelayar telefon/komputer anda. Sila benarkan popup untuk laman web ini.';
     }
-    return msg || 'Pengesahan akaun Google gagal. Sila cuba semula.';
+    return msg || 'Pengesahan log masuk gagal. Sila cuba semula.';
   }, []);
 
-  const loginWithGoogle = useCallback(async () => {
+  const ensurePasswordSessionUser = useCallback(
+    async (selectedRole?: AppRole): Promise<User> => {
+      let currentUser = auth.currentUser;
+
+      // If an anonymous session lingers with a different role, rotate UID so Firestore RBAC role matches cleanly
+      if (currentUser && currentUser.isAnonymous && selectedRole) {
+        const targetFirestoreRole: AppRole =
+          selectedRole === 'guru_biasa' ? 'guru_biasa' : 'guru_disiplin';
+        try {
+          const existingUserSnap = await getDoc(doc(db, 'users', currentUser.uid));
+          if (
+            existingUserSnap.exists() &&
+            (existingUserSnap.data() as UserProfile).role !== targetFirestoreRole
+          ) {
+            await signOut(auth);
+            currentUser = null;
+          }
+        } catch {
+          await signOut(auth);
+          currentUser = null;
+        }
+      }
+
+      if (!currentUser) {
+        const cred = await signInAnonymously(auth);
+        currentUser = cred.user;
+      }
+
+      setNeedsAnonymousEnableHint(false);
+      return currentUser;
+    },
+    []
+  );
+
+  const loginWithGoogleFallback = useCallback(async () => {
     setAuthLoading(true);
     setAuthError(null);
     setRoleError(null);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      setNeedsAnonymousEnableHint(false);
       await refreshAuthStatus(cred.user);
     } catch (error) {
       const friendly = formatAuthError(error);
@@ -423,16 +612,12 @@ export function useDisciplineData() {
       setRoleError(null);
       try {
         if (authStatus?.mode === 'static') {
-          let currentUser = auth.currentUser;
-          if (!currentUser) {
-            const cred = await signInWithPopup(auth, googleProvider);
-            currentUser = cred.user;
-          }
+          const currentUser = await ensurePasswordSessionUser();
           const [adminHash, teacherHash] = await Promise.all([
             hashPasscodeClient(adminDisciplinePasscode),
             hashPasscodeClient(teacherPasscode),
           ]);
-          await setDoc(doc(db, 'roleConfigs', currentUser.uid), {
+          await setDoc(doc(db, 'roleConfigs', SHARED_SCHOOL_ID), {
             ownerId: currentUser.uid,
             adminDisciplineHash: adminHash,
             teacherHash,
@@ -461,7 +646,7 @@ export function useDisciplineData() {
         setRoleLoading(false);
       }
     },
-    [authStatus?.mode, formatAuthError, refreshAuthStatus]
+    [authStatus?.mode, ensurePasswordSessionUser, formatAuthError, refreshAuthStatus]
   );
 
   const loginWithRole = useCallback(
@@ -470,11 +655,7 @@ export function useDisciplineData() {
       setRoleError(null);
       setAuthError(null);
       try {
-        let currentUser = auth.currentUser;
-        if (!currentUser) {
-          const cred = await signInWithPopup(auth, googleProvider);
-          currentUser = cred.user;
-        }
+        const currentUser = await ensurePasswordSessionUser(selectedRole);
 
         if (authStatus?.mode === 'static') {
           const now = Date.now();
@@ -484,11 +665,18 @@ export function useDisciplineData() {
             );
           }
 
-          const cfgSnap = await getDoc(doc(db, 'roleConfigs', currentUser.uid));
+          let cfgSnap = await getDoc(doc(db, 'roleConfigs', SHARED_SCHOOL_ID));
           if (!cfgSnap.exists()) {
-            await refreshAuthStatus(currentUser);
+            cfgSnap = await getDoc(doc(db, 'roleConfigs', currentUser.uid));
+          }
+          if (!cfgSnap.exists()) {
+            setAuthStatus({
+              setupRequired: true,
+              envConfigured: false,
+              mode: 'static',
+            });
             throw new Error(
-              'Sila lengkapkan pengaktifan awal kata laluan peranan terlebih dahulu.'
+              'Kata laluan sekolah belum diaktifkan. Sila lengkapkan tetapan kata laluan kali pertama di bawah.'
             );
           }
           const cfg = cfgSnap.data() as {
@@ -542,24 +730,21 @@ export function useDisciplineData() {
         setRoleLoading(false);
       }
     },
-    [authStatus?.mode, formatAuthError, refreshAuthStatus, staticAttempts]
+    [authStatus?.mode, ensurePasswordSessionUser, formatAuthError, staticAttempts]
   );
 
-  const changeRole = useCallback(() => {
+  const changeRole = useCallback(async () => {
+    setProfileReady(false);
     setSessionRole(null);
     setRoleToken(null);
     setRoleError(null);
-  }, []);
-
-  const switchGoogleAccount = useCallback(async () => {
-    setSessionRole(null);
-    setRoleToken(null);
-    setRoleError(null);
-    setAuthError(null);
-    await signOut(auth);
+    if (auth.currentUser?.isAnonymous) {
+      await signOut(auth);
+    }
   }, []);
 
   const logout = useCallback(async () => {
+    setProfileReady(false);
     setSessionRole(null);
     setRoleToken(null);
     setRoleError(null);
@@ -573,9 +758,10 @@ export function useDisciplineData() {
     try {
       const studentBatch = writeBatch(db);
       for (const s of SAMPLE_STUDENTS) {
-        const studentDocId = `${uid}_${s.docSuffix}`;
+        const studentDocId = `${SHARED_SCHOOL_ID}_${s.docSuffix}`;
         studentBatch.set(doc(db, 'students', studentDocId), {
           ownerId: uid,
+          schoolId: SHARED_SCHOOL_ID,
           studentCode: s.studentCode,
           fullName: s.fullName,
           className: s.className,
@@ -592,10 +778,11 @@ export function useDisciplineData() {
 
       const caseBatch = writeBatch(db);
       for (const c of SAMPLE_CASES) {
-        const caseDocId = `${uid}_${c.docSuffix}`;
-        const studentDocId = `${uid}_${c.studentDocSuffix}`;
+        const caseDocId = `${SHARED_SCHOOL_ID}_${c.docSuffix}`;
+        const studentDocId = `${SHARED_SCHOOL_ID}_${c.studentDocSuffix}`;
         caseBatch.set(doc(db, 'disciplineCases', caseDocId), {
           ownerId: uid,
+          schoolId: SHARED_SCHOOL_ID,
           caseNumber: c.caseNumber,
           studentDocId,
           studentName: c.studentName,
@@ -617,7 +804,7 @@ export function useDisciplineData() {
       }
       await caseBatch.commit();
 
-      await updateDoc(doc(db, 'schoolSettings', uid), {
+      await updateDoc(doc(db, 'schoolSettings', SHARED_SCHOOL_ID), {
         seededDemo: true,
         updatedAt: serverTimestamp(),
       });
@@ -660,6 +847,7 @@ export function useDisciplineData() {
       try {
         await setDoc(doc(db, 'students', id), {
           ownerId: uid,
+          schoolId: SHARED_SCHOOL_ID,
           studentCode: code,
           fullName,
           className,
@@ -778,6 +966,7 @@ export function useDisciplineData() {
       try {
         await setDoc(doc(db, 'disciplineCases', caseId), {
           ownerId: uid,
+          schoolId: SHARED_SCHOOL_ID,
           caseNumber,
           studentDocId: student.id,
           studentName: student.fullName.slice(0, BLUEPRINT_LIMITS.personNameMax),
@@ -860,7 +1049,6 @@ export function useDisciplineData() {
   const saveSchoolSettings = useCallback(
     async (updates: UpdateSettingsInput) => {
       if (!user) throw new Error('Sila log masuk terlebih dahulu.');
-      const uid = user.uid;
       const schoolName = updates.schoolName.trim().slice(0, BLUEPRINT_LIMITS.schoolNameMax);
       const schoolCode = sanitizeCode(updates.schoolCode, BLUEPRINT_LIMITS.schoolCodeMax);
       const academicYear = updates.academicYear.trim();
@@ -879,7 +1067,7 @@ export function useDisciplineData() {
       }
 
       try {
-        await updateDoc(doc(db, 'schoolSettings', uid), {
+        await updateDoc(doc(db, 'schoolSettings', SHARED_SCHOOL_ID), {
           schoolName,
           schoolCode,
           academicYear,
@@ -889,7 +1077,11 @@ export function useDisciplineData() {
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `schoolSettings/${uid}`);
+        handleFirestoreError(
+          error,
+          OperationType.UPDATE,
+          `schoolSettings/${SHARED_SCHOOL_ID}`
+        );
       }
     },
     [user]
@@ -913,9 +1105,10 @@ export function useDisciplineData() {
           const chunk = parsed.slice(i, i + 80);
           const batch = writeBatch(db);
           for (const s of chunk) {
-            const stuId = `${uid}_${s.studentCode}`;
+            const stuId = `${SHARED_SCHOOL_ID}_${s.studentCode}`.slice(0, 128);
             batch.set(doc(db, 'students', stuId), {
               ownerId: uid,
+              schoolId: SHARED_SCHOOL_ID,
               studentCode: s.studentCode,
               fullName: s.fullName,
               className: s.className,
@@ -988,9 +1181,10 @@ export function useDisciplineData() {
           const chunk = toInsert.slice(i, i + 80);
           const batch = writeBatch(db);
           for (const s of chunk) {
-            const stuId = `${uid}_${s.studentCode}`.slice(0, 128);
+            const stuId = `${SHARED_SCHOOL_ID}_${s.studentCode}`.slice(0, 128);
             batch.set(doc(db, 'students', stuId), {
               ownerId: uid,
+              schoolId: SHARED_SCHOOL_ID,
               studentCode: s.studentCode,
               fullName: s.fullName,
               className: s.className,
@@ -1021,6 +1215,7 @@ export function useDisciplineData() {
     authLoading,
     authError,
     authStatus,
+    needsAnonymousEnableHint,
     sessionRole,
     roleToken,
     roleLoading,
@@ -1033,11 +1228,10 @@ export function useDisciplineData() {
     seeding,
     isAdmin: sessionRole === 'pentadbir',
     canManageRecords: sessionRole === 'pentadbir' || sessionRole === 'guru_disiplin',
-    loginWithGoogle,
+    loginWithGoogleFallback,
     setupInitialPasscodes,
     loginWithRole,
     changeRole,
-    switchGoogleAccount,
     logout,
     loadSampleData,
     importCsvStudents,

@@ -9,16 +9,22 @@ service cloud.firestore {
     }
 
     // --- Primitive Helpers ---
-    function isVerified() {
-      return request.auth != null && request.auth.token.email_verified == true;
+    function isSignedIn() {
+      return request.auth != null;
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSchoolId(schoolId) {
+      return schoolId is string && schoolId.size() >= 2 && schoolId.size() <= 32 && schoolId.matches('^[a-zA-Z0-9\\-]+$');
+    }
+
     function isBootstrapAdmin() {
-      return request.auth.token.email == 'dragonais9212@gmail.com';
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'dragonais9212@gmail.com';
     }
 
     function isAdmin() {
@@ -31,67 +37,96 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['pentadbir', 'guru_disiplin'];
     }
 
+    function isSameSchoolStaff(schoolId) {
+      return isBootstrapAdmin()
+        || (
+          isValidSchoolId(schoolId)
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.schoolId == schoolId
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['pentadbir', 'guru_disiplin', 'guru_biasa']
+        );
+    }
+
+    function isSameSchoolDisciplineStaff(schoolId) {
+      return isBootstrapAdmin()
+        || (
+          isValidSchoolId(schoolId)
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.schoolId == schoolId
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['pentadbir', 'guru_disiplin']
+        );
+    }
+
     // --- Collection: admins (read-only lookup for RBAC) ---
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && isVerified() && (request.auth.uid == adminId || isAdmin());
+      allow get: if isValidId(adminId) && isSignedIn() && (request.auth.uid == adminId || isAdmin());
       allow list, create, update, delete: if false;
     }
 
     // --- Collection: users (PII strictly isolated to owner/admin) ---
     match /users/{userId} {
       function isValidUserProfile(data) {
-        return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
-          && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'schoolId', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'schoolId', 'createdAt', 'updatedAt'])
           && data.uid == userId
           && data.uid == request.auth.uid
           && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
           && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
           && data.role in ['guru_biasa', 'guru_disiplin', 'pentadbir']
+          && isValidSchoolId(data.schoolId)
           && data.createdAt is timestamp
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
-      allow list: if isVerified() && (resource.data.uid == request.auth.uid || isBootstrapAdmin());
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isBootstrapAdmin());
       allow create: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && request.auth.uid == userId
         && isValidUserProfile(request.resource.data)
         && (request.resource.data.role in ['guru_biasa', 'guru_disiplin'] || isAdmin())
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isValidId(userId)
-        && isVerified()
+        && isSignedIn()
         && isValidUserProfile(request.resource.data)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (
-          isAdmin() ||
-          (
+          isAdmin()
+          || (
             request.auth.uid == userId
             && request.resource.data.role == resource.data.role
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+            && (
+              (
+                (!('schoolId' in resource.data))
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'schoolId', 'updatedAt'])
+              )
+              || (
+                ('schoolId' in resource.data)
+                && request.resource.data.schoolId == resource.data.schoolId
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+              )
+            )
           )
         );
       allow delete: if false;
     }
 
-    // --- Collection: schoolSettings ---
+    // --- Collection: schoolSettings (shared per schoolId) ---
     match /schoolSettings/{settingsId} {
       function isValidSchoolSettings(data) {
         return data.keys().hasAll([
-            'ownerId', 'schoolName', 'schoolCode', 'academicYear',
+            'ownerId', 'schoolId', 'schoolName', 'schoolCode', 'academicYear',
             'principalName', 'disciplineHeadName', 'autoNotifyThreshold',
             'seededDemo', 'createdAt', 'updatedAt'
           ])
           && data.keys().hasOnly([
-            'ownerId', 'schoolName', 'schoolCode', 'academicYear',
+            'ownerId', 'schoolId', 'schoolName', 'schoolCode', 'academicYear',
             'principalName', 'disciplineHeadName', 'autoNotifyThreshold',
             'seededDemo', 'createdAt', 'updatedAt'
           ])
-          && data.ownerId == settingsId
-          && data.ownerId == request.auth.uid
+          && isValidId(data.ownerId)
+          && isValidSchoolId(data.schoolId)
           && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120
           && data.schoolCode is string && data.schoolCode.size() >= 2 && data.schoolCode.size() <= 20 && data.schoolCode.matches('^[a-zA-Z0-9\\-]+$')
           && data.academicYear is string && data.academicYear.size() == 4 && data.academicYear.matches('^[0-9]{4}$')
@@ -103,25 +138,46 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(settingsId) && isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
-      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
+      allow get: if isValidId(settingsId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || isSameSchoolStaff(settingsId)
+          || (resource != null && resource.data.ownerId == request.auth.uid)
+        );
+      allow list: if isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || resource.data.ownerId == request.auth.uid
+          || isSameSchoolStaff(resource.data.schoolId)
+        );
       allow create: if isValidId(settingsId)
-        && isVerified()
-        && request.auth.uid == settingsId
+        && isSignedIn()
         && isValidSchoolSettings(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && (
+          (settingsId == 'JBA1092' && request.resource.data.schoolId == 'JBA1092' && isSameSchoolStaff('JBA1092'))
+          || settingsId == request.auth.uid
+        )
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isValidId(settingsId)
-        && isVerified()
-        && isDisciplineStaff()
+        && isSignedIn()
         && isValidSchoolSettings(request.resource.data)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (
-          isBootstrapAdmin() ||
-          (
-            resource.data.ownerId == request.auth.uid
+          isBootstrapAdmin()
+          || (
+            (!('schoolId' in resource.data))
+            && resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schoolId', 'updatedAt'])
+          )
+          || (
+            ('schoolId' in resource.data)
+            && request.resource.data.schoolId == resource.data.schoolId
+            && isSameSchoolDisciplineStaff(resource.data.schoolId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'schoolName', 'schoolCode', 'academicYear',
               'principalName', 'disciplineHeadName',
@@ -129,23 +185,30 @@ service cloud.firestore {
             ])
           )
         );
-      allow delete: if isValidId(settingsId) && isVerified() && (isBootstrapAdmin() || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid));
+      allow delete: if isValidId(settingsId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid)
+          || (('schoolId' in resource.data) && isSameSchoolDisciplineStaff(resource.data.schoolId))
+        );
     }
 
-    // --- Collection: students ---
+    // --- Collection: students (shared across authenticated staff of same schoolId) ---
     match /students/{studentId} {
       function isValidStudent(data) {
         return data.keys().hasAll([
-            'ownerId', 'studentCode', 'fullName', 'className',
+            'ownerId', 'schoolId', 'studentCode', 'fullName', 'className',
             'formLevel', 'gender', 'guardianName', 'status',
             'demeritPoints', 'createdAt', 'updatedAt'
           ])
           && data.keys().hasOnly([
-            'ownerId', 'studentCode', 'fullName', 'className',
+            'ownerId', 'schoolId', 'studentCode', 'fullName', 'className',
             'formLevel', 'gender', 'guardianName', 'status',
             'demeritPoints', 'createdAt', 'updatedAt'
           ])
-          && data.ownerId == request.auth.uid
+          && isValidId(data.ownerId)
+          && isValidSchoolId(data.schoolId)
           && data.studentCode is string && data.studentCode.size() >= 2 && data.studentCode.size() <= 24 && data.studentCode.matches('^[a-zA-Z0-9\\-]+$')
           && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
@@ -161,58 +224,89 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(studentId) && isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
-      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
+      allow get: if isValidId(studentId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || (
+            resource != null
+            && (resource.data.ownerId == request.auth.uid || isSameSchoolStaff(resource.data.schoolId))
+          )
+        );
+      allow list: if isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || resource.data.ownerId == request.auth.uid
+          || isSameSchoolStaff(resource.data.schoolId)
+        );
       allow create: if isValidId(studentId)
-        && isVerified()
-        && isDisciplineStaff()
+        && isSignedIn()
         && isValidStudent(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && isSameSchoolDisciplineStaff(request.resource.data.schoolId)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isValidId(studentId)
-        && isVerified()
+        && isSignedIn()
         && isValidStudent(request.resource.data)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (
-          isBootstrapAdmin() ||
-          (
-            resource.data.ownerId == request.auth.uid && (
+          isBootstrapAdmin()
+          || (
+            (!('schoolId' in resource.data))
+            && resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schoolId', 'updatedAt'])
+          )
+          || (
+            ('schoolId' in resource.data)
+            && request.resource.data.schoolId == resource.data.schoolId
+            && (
               (
-                isDisciplineStaff() &&
-                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                isSameSchoolDisciplineStaff(resource.data.schoolId)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                   'studentCode', 'fullName', 'className', 'formLevel',
                   'gender', 'guardianName', 'status', 'updatedAt'
                 ])
-              ) ||
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                'status', 'demeritPoints', 'updatedAt'
-              ])
+              )
+              || (
+                isSameSchoolStaff(resource.data.schoolId)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'status', 'demeritPoints', 'updatedAt'
+                ])
+              )
             )
           )
         );
-      allow delete: if isValidId(studentId) && isVerified() && (isBootstrapAdmin() || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid));
+      allow delete: if isValidId(studentId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid)
+          || (('schoolId' in resource.data) && isSameSchoolDisciplineStaff(resource.data.schoolId))
+        );
     }
 
-    // --- Collection: disciplineCases ---
+    // --- Collection: disciplineCases (shared across authenticated staff of same schoolId) ---
     match /disciplineCases/{caseId} {
       function isValidDisciplineCase(data) {
         return data.keys().hasAll([
-            'ownerId', 'caseNumber', 'studentDocId', 'studentName',
+            'ownerId', 'schoolId', 'caseNumber', 'studentDocId', 'studentName',
             'studentCode', 'className', 'category', 'severity',
             'incidentDate', 'incidentMonth', 'location', 'description',
             'actionTaken', 'demeritAdded', 'reportedBy', 'status',
             'createdAt', 'updatedAt'
           ])
           && data.keys().hasOnly([
-            'ownerId', 'caseNumber', 'studentDocId', 'studentName',
+            'ownerId', 'schoolId', 'caseNumber', 'studentDocId', 'studentName',
             'studentCode', 'className', 'category', 'severity',
             'incidentDate', 'incidentMonth', 'location', 'description',
             'actionTaken', 'demeritAdded', 'reportedBy', 'status',
             'createdAt', 'updatedAt'
           ])
-          && data.ownerId == request.auth.uid
+          && isValidId(data.ownerId)
+          && isValidSchoolId(data.schoolId)
           && data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 30 && data.caseNumber.matches('^[a-zA-Z0-9\\-]+$')
           && isValidId(data.studentDocId)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
@@ -246,17 +340,32 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(caseId) && isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
-      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isBootstrapAdmin());
+      allow get: if isValidId(caseId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || (
+            resource != null
+            && (resource.data.ownerId == request.auth.uid || isSameSchoolStaff(resource.data.schoolId))
+          )
+        );
+      allow list: if isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || resource.data.ownerId == request.auth.uid
+          || isSameSchoolStaff(resource.data.schoolId)
+        );
       allow create: if isValidId(caseId)
-        && isVerified()
+        && isSignedIn()
         && isValidDisciplineCase(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && isSameSchoolStaff(request.resource.data.schoolId)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && exists(/databases/$(database)/documents/students/$(request.resource.data.studentDocId))
-        && get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.ownerId == request.auth.uid;
+        && get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.schoolId == request.resource.data.schoolId;
       allow update: if isValidId(caseId)
-        && isVerified()
+        && isSignedIn()
         && isValidDisciplineCase(request.resource.data)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.studentDocId == resource.data.studentDocId
@@ -264,16 +373,22 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (
-          isBootstrapAdmin() ||
-          (
-            isDisciplineStaff()
+          isBootstrapAdmin()
+          || (
+            (!('schoolId' in resource.data))
             && resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schoolId', 'updatedAt'])
+          )
+          || (
+            ('schoolId' in resource.data)
+            && request.resource.data.schoolId == resource.data.schoolId
+            && isSameSchoolDisciplineStaff(resource.data.schoolId)
             && resource.data.status != 'Selesai'
             && (
               request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'status', 'actionTaken', 'updatedAt'
-              ]) ||
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              ])
+              || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'category', 'severity', 'incidentDate', 'incidentMonth',
                 'location', 'description', 'actionTaken', 'demeritAdded',
                 'reportedBy', 'status', 'updatedAt'
@@ -281,7 +396,13 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isValidId(caseId) && isVerified() && (isBootstrapAdmin() || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid));
+      allow delete: if isValidId(caseId)
+        && isSignedIn()
+        && (
+          isBootstrapAdmin()
+          || (isDisciplineStaff() && resource.data.ownerId == request.auth.uid)
+          || (('schoolId' in resource.data) && isSameSchoolDisciplineStaff(resource.data.schoolId))
+        );
     }
 
     // --- Collection: roleConfigs (salted PBKDF2 passcode hashes for static hosting) ---
@@ -293,7 +414,7 @@ service cloud.firestore {
           && data.keys().hasOnly([
             'ownerId', 'adminDisciplineHash', 'teacherHash', 'createdAt', 'updatedAt'
           ])
-          && data.ownerId == configId
+          && isValidId(data.ownerId)
           && data.ownerId == request.auth.uid
           && data.adminDisciplineHash is string && data.adminDisciplineHash.size() >= 32 && data.adminDisciplineHash.size() <= 200
           && data.teacherHash is string && data.teacherHash.size() >= 32 && data.teacherHash.size() <= 200
@@ -301,11 +422,11 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(configId) && isVerified() && request.auth.uid == configId;
+      allow get: if isValidId(configId) && isSignedIn() && (configId == 'JBA1092' || request.auth.uid == configId);
       allow list: if false;
       allow create: if isValidId(configId)
-        && isVerified()
-        && request.auth.uid == configId
+        && isSignedIn()
+        && (configId == 'JBA1092' || request.auth.uid == configId)
         && isValidRoleConfig(request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;

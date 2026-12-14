@@ -51,17 +51,21 @@ export type CaseStatus =
 
 export type AppRole = 'pentadbir' | 'guru_disiplin' | 'guru_biasa';
 
+export const SHARED_SCHOOL_ID = 'JBA1092';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   email: string;
   role: AppRole;
+  schoolId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
 
 export interface SchoolSettings {
   ownerId: string;
+  schoolId?: string;
   schoolName: string;
   schoolCode: string;
   academicYear: string;
@@ -76,6 +80,7 @@ export interface SchoolSettings {
 export interface StudentRecord {
   id: string;
   ownerId: string;
+  schoolId?: string;
   studentCode: string;
   fullName: string;
   className: string;
@@ -91,6 +96,7 @@ export interface StudentRecord {
 export interface DisciplineCaseRecord {
   id: string;
   ownerId: string;
+  schoolId?: string;
   caseNumber: string;
   studentDocId: string;
   studentName: string;

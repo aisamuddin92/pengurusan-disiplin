@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profil pengguna sistem pengurusan disiplin sekolah (Guru Disiplin / Pentadbir).",
+      "description": "Profil pengguna sistem pengurusan disiplin sekolah (Guru Disiplin / Pentadbir / Guru Biasa).",
       "type": "object",
       "properties": {
         "uid": {
@@ -26,6 +26,12 @@
           "type": "string",
           "enum": ["guru_biasa", "guru_disiplin", "pentadbir"]
         },
+        "schoolId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -35,11 +41,11 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "email", "role", "schoolId", "createdAt", "updatedAt"]
     },
     "SchoolSettings": {
       "title": "SchoolSettings",
-      "description": "Tetapan sekolah dan konfigurasi sistem bagi setiap pengguna pentadbir.",
+      "description": "Tetapan rasmi sekolah dan konfigurasi sistem yang dikongsi oleh semua guru sekolah.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -47,6 +53,12 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
         },
         "schoolName": {
           "type": "string",
@@ -92,6 +104,7 @@
       },
       "required": [
         "ownerId",
+        "schoolId",
         "schoolName",
         "schoolCode",
         "academicYear",
@@ -105,7 +118,7 @@
     },
     "Student": {
       "title": "Student",
-      "description": "Rekod murid contoh rekaan dalam sistem pengurusan disiplin.",
+      "description": "Rekod murid sekolah berdaftar dalam pangkalan data awan berpusat sekolah.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -113,6 +126,12 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
         },
         "studentCode": {
           "type": "string",
@@ -173,6 +192,7 @@
       },
       "required": [
         "ownerId",
+        "schoolId",
         "studentCode",
         "fullName",
         "className",
@@ -187,7 +207,7 @@
     },
     "DisciplineCase": {
       "title": "DisciplineCase",
-      "description": "Rekod kes salah laku dan tindakan disiplin murid.",
+      "description": "Rekod kes salah laku dan tindakan disiplin murid yang dikongsi mengikut sekolah.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -195,6 +215,12 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
         },
         "caseNumber": {
           "type": "string",
@@ -296,6 +322,7 @@
       },
       "required": [
         "ownerId",
+        "schoolId",
         "caseNumber",
         "studentDocId",
         "studentName",
@@ -314,6 +341,38 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RoleConfig": {
+      "title": "RoleConfig",
+      "description": "Cincangan PBKDF2 kata laluan peranan sekolah bagi hos statik GitHub Pages.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "adminDisciplineHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 200
+        },
+        "teacherHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "adminDisciplineHash", "teacherHash", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -321,25 +380,31 @@
       "schema": {
         "$ref": "#/entities/UserProfile"
       },
-      "description": "Profil pengguna terautentikasi yang diasingkan mengikut pemilik (PII dilindungi)."
+      "description": "Profil pengguna terautentikasi yang diasingkan mengikut pemilik (PII dilindungi) dan dipautkan kepada schoolId sekolah."
     },
     "/schoolSettings/{settingsId}": {
       "schema": {
         "$ref": "#/entities/SchoolSettings"
       },
-      "description": "Konfigurasi tetapan sekolah bagi pengguna pentadbir atau guru disiplin."
+      "description": "Konfigurasi tetapan rasmi sekolah berpusat yang dikongsi oleh semua guru berdaftar."
     },
     "/students/{studentId}": {
       "schema": {
         "$ref": "#/entities/Student"
       },
-      "description": "Senarai rekod murid contoh bagi paparan pengurusan disiplin."
+      "description": "Senarai rekod murid berpusat mengikut schoolId supaya boleh dilihat oleh semua guru di semua peranti."
     },
     "/disciplineCases/{caseId}": {
       "schema": {
         "$ref": "#/entities/DisciplineCase"
       },
-      "description": "Rekod kes disiplin murid yang dipautkan kepada dokumen murid."
+      "description": "Rekod kes disiplin murid berpusat mengikut schoolId dan dipautkan kepada dokumen murid."
+    },
+    "/roleConfigs/{configId}": {
+      "schema": {
+        "$ref": "#/entities/RoleConfig"
+      },
+      "description": "Konfigurasi cincangan kata laluan peranan bagi mod statik GitHub Pages."
     }
   }
 }

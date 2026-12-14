@@ -30,6 +30,8 @@ import type { CreateCaseInput } from '../../hooks/useDisciplineData';
 interface RegisterCaseViewProps {
   students: StudentRecord[];
   cases: DisciplineCaseRecord[];
+  dataLoading?: boolean;
+  canManageStudents?: boolean;
   defaultReporter: string;
   reporterEmail?: string;
   onRegisterCase: (input: CreateCaseInput) => Promise<string | undefined>;
@@ -75,16 +77,35 @@ function formatSaveErrorMessage(err: unknown): string {
 export function RegisterCaseView({
   students,
   cases,
+  dataLoading = false,
+  canManageStudents = true,
   defaultReporter,
   reporterEmail,
   onRegisterCase,
   onNavigate,
 }: RegisterCaseViewProps) {
   const todayStr = new Date().toISOString().slice(0, 10);
-  const reporterName =
-    defaultReporter.trim().length >= 2
-      ? defaultReporter.trim().slice(0, BLUEPRINT_LIMITS.personNameMax)
-      : 'Guru Disiplin';
+  const initialReporter = (() => {
+    try {
+      const saved = localStorage.getItem('edisiplin_reporter_name')?.trim();
+      if (saved && saved.length >= 2) {
+        return saved.slice(0, BLUEPRINT_LIMITS.personNameMax);
+      }
+    } catch {
+      // ignore storage unavailability
+    }
+    const cleanDefault = defaultReporter.trim();
+    if (
+      cleanDefault &&
+      cleanDefault !== 'Guru Pelapor' &&
+      cleanDefault !== 'Guru Biasa' &&
+      cleanDefault !== 'Guru Disiplin' &&
+      cleanDefault !== 'Guru Disiplin / Admin'
+    ) {
+      return cleanDefault.slice(0, BLUEPRINT_LIMITS.personNameMax);
+    }
+    return '';
+  })();
 
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('Semua');
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('Semua');
@@ -97,6 +118,7 @@ export function RegisterCaseView({
   const [location, setLocation] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [actionTaken, setActionTaken] = useState<string>('');
+  const [reportedBy, setReportedBy] = useState<string>(initialReporter);
   const [status, setStatus] = useState<CaseStatus>('Baharu');
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -221,6 +243,10 @@ export function RegisterCaseView({
       setErrorMsg('Sila nyatakan tindakan yang diambil (minimum 2 aksara).');
       return;
     }
+    if (reportedBy.trim().length < 2) {
+      setErrorMsg('Sila masukkan nama guru pelapor (minimum 2 aksara).');
+      return;
+    }
 
     const generated = generateCaseNumber(incidentDate, existingCaseNumbers);
     setPendingCaseNumber(generated);
@@ -229,6 +255,7 @@ export function RegisterCaseView({
 
   const handleConfirmSave = async () => {
     if (!selectedStudent) return;
+    const cleanReporter = reportedBy.trim().slice(0, BLUEPRINT_LIMITS.personNameMax);
     setSubmitting(true);
     setErrorMsg(null);
     try {
@@ -242,7 +269,7 @@ export function RegisterCaseView({
         description,
         actionTaken,
         demeritAdded,
-        reportedBy: reporterName,
+        reportedBy: cleanReporter,
         status,
       });
 
@@ -250,6 +277,12 @@ export function RegisterCaseView({
         throw new Error(
           'Tiada pengesahan penyimpanan diterima daripada pangkalan data awan.'
         );
+      }
+
+      try {
+        localStorage.setItem('edisiplin_reporter_name', cleanReporter);
+      } catch {
+        // ignore storage unavailability
       }
 
       setSavedBanner({
@@ -284,23 +317,34 @@ export function RegisterCaseView({
         </p>
       </div>
 
-      {students.length === 0 ? (
+      {dataLoading && students.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-4 animate-pulse">
+          <div className="h-4 w-48 bg-slate-200 rounded" />
+          <div className="h-10 w-full bg-slate-100 rounded-lg" />
+          <div className="h-10 w-full bg-slate-100 rounded-lg" />
+          <div className="h-24 w-full bg-slate-100 rounded-lg" />
+        </div>
+      ) : students.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
           <AlertCircle className="w-8 h-8 text-amber-600 mx-auto mb-3" />
           <h3 className="text-base font-semibold text-slate-900">
             Tiada Rekod Murid Diimport
           </h3>
           <p className="text-sm text-slate-600 mt-1 mb-5 max-w-md mx-auto">
-            Sila import atau daftarkan murid dalam menu Data Murid terlebih dahulu sebelum mendaftarkan sebarang kes disiplin.
+            {canManageStudents
+              ? 'Sila import atau daftarkan murid dalam menu Data Murid terlebih dahulu sebelum mendaftarkan sebarang kes disiplin.'
+              : 'Belum ada senarai murid disimpan dalam pangkalan data awan sekolah. Sila maklumkan kepada Admin atau Guru Disiplin untuk menyimpan senarai murid terlebih dahulu; nama murid akan muncul di sini secara automatik.'}
           </p>
-          <button
-            type="button"
-            onClick={() => onNavigate('murid')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F2544] text-white text-xs font-semibold rounded-lg hover:bg-[#1A365D] transition-colors cursor-pointer min-h-[44px]"
-          >
-            <Users className="w-4 h-4" />
-            Pergi ke Data Murid
-          </button>
+          {canManageStudents && (
+            <button
+              type="button"
+              onClick={() => onNavigate('murid')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F2544] text-white text-xs font-semibold rounded-lg hover:bg-[#1A365D] transition-colors cursor-pointer min-h-[44px]"
+            >
+              <Users className="w-4 h-4" />
+              Pergi ke Data Murid
+            </button>
+          )}
         </div>
       ) : (
         <form
@@ -638,19 +682,23 @@ export function RegisterCaseView({
                 htmlFor="case-reporter"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Nama Guru Pelapor (Akaun Log Masuk)
+                Nama Guru Pelapor <span className="text-red-600">*</span>
               </label>
               <div className="relative">
                 <UserCheck className="w-4 h-4 text-[#0F2544] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="case-reporter"
                   type="text"
-                  readOnly
-                  value={reporterName}
-                  className="w-full pl-9 pr-3.5 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg cursor-default min-h-[44px]"
+                  required
+                  minLength={2}
+                  maxLength={BLUEPRINT_LIMITS.personNameMax}
+                  value={reportedBy}
+                  onChange={(e) => setReportedBy(e.target.value)}
+                  placeholder="Contoh: Cikgu Ahmad / Pn. Siti"
+                  className="w-full pl-9 pr-3.5 py-2.5 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2544]/20 focus:border-[#0F2544] min-h-[44px]"
                 />
               </div>
-              {reporterEmail && (
+              {reporterEmail && !reporterEmail.endsWith('@skspp.edu.my') && (
                 <p className="text-[11px] text-slate-500 mt-1">
                   Akaun aktif: {reporterEmail}
                 </p>
@@ -786,7 +834,7 @@ export function RegisterCaseView({
                 <div className="px-4 py-2.5 flex justify-between gap-4">
                   <span className="text-slate-500">Guru Pelapor</span>
                   <span className="font-medium text-slate-900 text-right">
-                    {reporterName}
+                    {reportedBy.trim()}
                   </span>
                 </div>
                 <div className="px-4 py-2.5 flex justify-between gap-4">

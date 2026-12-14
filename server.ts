@@ -276,12 +276,7 @@ async function startServer() {
     try {
       decoded = await firebaseAdminAuth.verifyIdToken(idToken);
     } catch {
-      res.status(401).json({ error: 'Token akaun Google tidak sah atau tamat tempoh.' });
-      return;
-    }
-
-    if (!decoded.email_verified || !decoded.email) {
-      res.status(403).json({ error: 'E-mel Google anda belum disahkan.' });
+      res.status(401).json({ error: 'Sesi pengesahan tidak sah atau telah tamat tempoh.' });
       return;
     }
 
@@ -339,9 +334,13 @@ async function startServer() {
 
     clearFailedAttempts(rateKey);
 
+    const safeEmail = typeof decoded.email === 'string' ? decoded.email : '';
+    const defaultName =
+      role === 'guru_biasa' ? 'Guru Biasa' : 'Guru Disiplin / Admin';
+
     const roleToken = signRoleToken({
       uid: decoded.uid,
-      email: decoded.email,
+      email: safeEmail,
       role,
       exp: Date.now() + SESSION_TTL_MS,
     });
@@ -350,11 +349,11 @@ async function startServer() {
       roleToken,
       user: {
         uid: decoded.uid,
-        email: decoded.email,
+        email: safeEmail,
         displayName:
           typeof decoded.name === 'string' && decoded.name.trim()
             ? decoded.name.trim()
-            : decoded.email,
+            : safeEmail || defaultName,
         role,
       },
     });

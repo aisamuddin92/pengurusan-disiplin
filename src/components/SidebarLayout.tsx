@@ -141,7 +141,9 @@ export function SidebarLayout({
       <div className="p-4 border-t border-slate-700/70 bg-[#0A1B33] space-y-2.5">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-white truncate">{userName}</p>
-          <p className="text-[11px] text-slate-400 truncate">{userEmail}</p>
+          <p className="text-[11px] text-slate-400 truncate">
+            {userEmail || `${schoolName} · ${schoolCode}`}
+          </p>
           <p className="text-[11px] font-semibold text-slate-200 mt-1">
             Peranan: {ROLE_LABELS[userRole]}
           </p>

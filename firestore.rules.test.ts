@@ -17,7 +17,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'students',
     operation: 'create',
     expected: 'PERMISSION_DENIED',
-    rationale: 'incoming().ownerId == request.auth.uid rejects forged ownerId.',
+    rationale: 'request.resource.data.ownerId == request.auth.uid rejects forged ownerId.',
   },
   {
     id: 'DD-02',
@@ -29,11 +29,11 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
   },
   {
     id: 'DD-03',
-    title: 'Unverified Email Spoof on SchoolSettings',
+    title: 'Unverified Email Spoof on Bootstrap Admin Access',
     collection: 'schoolSettings',
-    operation: 'create',
+    operation: 'update',
     expected: 'PERMISSION_DENIED',
-    rationale: 'isVerified() mandates request.auth.token.email_verified == true.',
+    rationale: 'isBootstrapAdmin() mandates request.auth.token.email_verified == true before checking admin email.',
   },
   {
     id: 'DD-04',
@@ -45,19 +45,19 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
   },
   {
     id: 'DD-05',
-    title: 'Cross-Tenant Student Reference in Case Create',
+    title: 'Cross-School Student Reference in Case Create',
     collection: 'disciplineCases',
     operation: 'create',
     expected: 'PERMISSION_DENIED',
-    rationale: 'get(...).data.ownerId == request.auth.uid blocks linking another user student.',
+    rationale: 'get(...).data.schoolId == request.resource.data.schoolId blocks linking a student from another school.',
   },
   {
     id: 'DD-06',
-    title: 'Role Self-Escalation on UserProfile',
+    title: 'Role Self-Escalation or School Hopping on UserProfile',
     collection: 'users',
     operation: 'update',
     expected: 'PERMISSION_DENIED',
-    rationale: 'affectedKeys().hasOnly([displayName, email, updatedAt]) and role == existing().role block self-promotion.',
+    rationale: 'role == resource.data.role and immutable schoolId block self-promotion or switching schools.',
   },
   {
     id: 'DD-07',
@@ -65,7 +65,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'users',
     operation: 'get',
     expected: 'PERMISSION_DENIED',
-    rationale: 'isOwner(userId) || isAdmin() prevents reading another user profile.',
+    rationale: 'request.auth.uid == userId || isAdmin() prevents reading another user profile.',
   },
   {
     id: 'DD-08',
@@ -73,7 +73,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'students',
     operation: 'list',
     expected: 'PERMISSION_DENIED',
-    rationale: 'allow list checks existing().ownerId == request.auth.uid.',
+    rationale: 'allow list checks resource.data.ownerId == request.auth.uid || isSameSchoolStaff(resource.data.schoolId).',
   },
   {
     id: 'DD-09',
@@ -97,7 +97,7 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'disciplineCases',
     operation: 'update',
     expected: 'PERMISSION_DENIED',
-    rationale: 'existing().status != "Selesai" locks completed cases for non-admins.',
+    rationale: 'resource.data.status != "Selesai" locks completed cases for non-admins.',
   },
   {
     id: 'DD-12',
@@ -105,6 +105,6 @@ export const dirtyDozenSecurityCases: DirtyDozenCase[] = [
     collection: 'disciplineCases',
     operation: 'update',
     expected: 'PERMISSION_DENIED',
-    rationale: 'ownerId, studentDocId, caseNumber, and createdAt are locked equal to existing().',
+    rationale: 'ownerId, schoolId, studentDocId, caseNumber, and createdAt are locked equal to existing values.',
   },
 ];

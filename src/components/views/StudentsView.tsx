@@ -304,7 +304,7 @@ export function StudentsView({
             Data Murid
           </h2>
           <p className="text-sm text-slate-600 mt-1 tabular-nums">
-            Senarai murid mengikut nama, tahun, dan kelas · {students.length} murid berdaftar
+            Senarai murid berpusat mengikut nama, tahun, dan kelas · {students.length} murid berdaftar (disegerakkan untuk semua guru)
           </p>
         </div>
 
